@@ -47,7 +47,6 @@ const FRAME = {
         const m = window.__moves[id]
         const d = r.driver
         r.autoTime = false
-        r.mat.visible = false
         const tempo = m.kind === 'breath' ? 4 : m.tempo
         const anim = m.anim
         r.setMove(anim, tempo)
@@ -81,12 +80,21 @@ const FRAME = {
         for (const [mi, k] of d.sample) box.expandByPoint(d.vtx(mi, k, v))
         for (const [mi, k] of d.headSample) box.expandByPoint(d.vtx(mi, k, v))
         box.min.y = Math.min(box.min.y, 0)
+        // A mat a little bigger than the figure's footprint, all of it in frame:
+        // it shows at a glance whether a move is standing, kneeling or lying.
+        const matW = Math.max(box.max.x - box.min.x + 40, 70)
+        const mx = (box.min.x + box.max.x) / 2
+        r.mat.visible = true
+        r.mat.scale.x = matW / 190
+        r.mat.position.x = mx
+        box.expandByPoint(new THREE.Vector3(mx - matW / 2, 0, -32))
+        box.expandByPoint(new THREE.Vector3(mx + matW / 2, 0, 32))
         const corners = []
         for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z))
         const cam = r.camera
         const side = d.viewOf(anim) === 'side'
         const az = side ? 0.62 : 0.42
-        const dir = new THREE.Vector3(Math.sin(az), 0.22, Math.cos(az)).normalize()
+        const dir = new THREE.Vector3(Math.sin(az), 0.42, Math.cos(az)).normalize()
         const target = box.getCenter(new THREE.Vector3())
         let dist = 400
         for (let it = 0; it < 6; it++) {
@@ -103,7 +111,7 @@ const FRAME = {
           const ctr = target.clone().project(cam)
           const off = mid.sub(new THREE.Vector3(ctr.x, ctr.y, 0.5).unproject(cam))
           target.add(off)
-          const fill = Math.max((x1 - x0) / 2, (y1 - y0) / 2) / 0.9
+          const fill = Math.max((x1 - x0) / 2, (y1 - y0) / 2) / 0.94
           dist *= fill
         }
         cam.position.copy(target).addScaledVector(dir, dist)

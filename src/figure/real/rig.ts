@@ -12,6 +12,7 @@ import {
   solve,
   View,
   PoseInput,
+  ease,
 } from '../skeleton'
 import { Anim, compile, Compiled, poseAt } from '../anim'
 import { boneDQs, BoneDQ, dqsVertex } from './dqs'
@@ -54,7 +55,7 @@ const smooth = (a: number, b: number, x: number) => {
 // ---------------------------------------------------------------- mirroring
 const PAIRS: [keyof Pose, keyof Pose][] = [
   ['lSh', 'rSh'], ['lEl', 'rEl'], ['lWr', 'rWr'], ['lHip', 'rHip'], ['lKnee', 'rKnee'], ['lAnk', 'rAnk'],
-  ['lShX', 'rShX'], ['lHipX', 'rHipX'], ['lShTw', 'rShTw'], ['lHipTw', 'rHipTw'],
+  ['lShX', 'rShX'], ['lHipX', 'rHipX'], ['lShTw', 'rShTw'], ['lHipTw', 'rHipTw'], ['lPr', 'rPr'],
 ]
 const swapLR = <T extends string>(n: T): T =>
   (n[0] === 'l' && n[1] === n[1].toUpperCase() ? 'r' + n.slice(1) : n[0] === 'r' && n[1] === n[1].toUpperCase() ? 'l' + n.slice(1) : n) as T
@@ -161,8 +162,19 @@ interface Pins {
   n: number
   /** Body shift over the floor per sample, x and z. */
   drift: number[][]
+  /** Per sample, body rotation (deg) keeping shared contacts on the floor between keyframes. */
+  rot: number[] | null
   /** Per sample, how far a planted hand or foot must reach to stay put. */
   reach: Record<'lHand' | 'rHand' | 'lFoot' | 'rFoot', (THREE.Vector3 | undefined)[]>
+}
+
+/** Linear interpolation in a per-sample table (48 per cycle). */
+function sampleAt(x: number[], u: number, loop: boolean) {
+  const f = u * PIN_N
+  const i0 = Math.min(x.length - 1, Math.floor(f))
+  const i1 = loop ? (i0 + 1) % x.length : Math.min(x.length - 1, i0 + 1)
+  const a = f - Math.floor(f)
+  return x[i0] * (1 - a) + x[i1] * a
 }
 
 /** Moves where the hands hold something. */
@@ -372,7 +384,7 @@ export class Driver {
     const bodyUp = this.bone('Neck').getWorldPosition(new THREE.Vector3()).sub(spine2).normalize()
     for (const S of ['L', 'R'] as const) {
       const sh = S === 'L' ? p.lSh : p.rSh
-      const lift = smooth(60, 175, sh) * (0.12 + CLAV_DROP)
+      const lift = smooth(60, 175, sh) * (0.3 + CLAV_DROP)
       if (lift <= 0) continue
       const clav = this.bone(`${S}_Clavicle`)
       const a = clav.getWorldPosition(new THREE.Vector3())
@@ -389,7 +401,7 @@ export class Driver {
     for (const S of ['L', 'R'] as const) {
       plane(`${S}_UpperArm`)
       plane(`${S}_Forearm`)
-      this.poseHand(S, S === 'L' ? p.lWr : p.rWr, turn(`${S}_Hand`).clone(), st)
+      this.poseHand(S, S === 'L' ? p.lWr : p.rWr, turn(`${S}_Hand`).clone(), st, S === 'L' ? p.lPr : p.rPr)
       const s = S === 'L' ? 'l' : 'r'
       this.limbExtra(S, 'arm', p[`${s}ShX`], p[`${s}ShTw`], view === 'side' ? shoulderRight : chestFwd, view)
     }
@@ -503,7 +515,7 @@ export class Driver {
    * toward palm-facing-the-push as the wrist bends, splitting the twist
    * between forearm and wrist so neither skin region wrings.
    */
-  private poseHand(S: 'L' | 'R', wr: number, qPlane: THREE.Quaternion, st: ViewState) {
+  private poseHand(S: 'L' | 'R', wr: number, qPlane: THREE.Quaternion, st: ViewState, pr = 0) {
     const fore = this.bone(`${S}_Forearm`)
     const hand = this.bone(`${S}_Hand`)
     const h = st.hand[S].d.clone().applyQuaternion(qPlane)
@@ -518,6 +530,7 @@ export class Driver {
       p1.addScaledVector(h, -p1.dot(h)).normalize()
       phi = Math.atan2(new THREE.Vector3().crossVectors(pPlane, p1).dot(h), pPlane.dot(p1))
     }
+    phi += ((S === 'L' ? 1 : -1) * pr * Math.PI) / 180
     if (phi !== 0) {
       _q2.setFromAxisAngle(f, phi * 0.5).multiply(fore.getWorldQuaternion(_p2))
       this.setWorldQuat(fore, _q2)
@@ -626,6 +639,9 @@ export class Driver {
     // (sampling the pins poses the body, so do it first)
     const pins = pin && c.poses.length > 1 ? this.pins(anim, flip) : null
     let p = poseAt(c, t, tempo)
+    const u = anim.mode === 'loop' ? (((t % tempo) + tempo) % tempo) / tempo : Math.min(1, Math.max(0, t / tempo))
+    const tip = pins ? pins.rot : this.sampleRot
+    if (tip) p = { ...p, rot: p.rot + sampleAt(tip, u, anim.mode === 'loop') }
     if (flip) p = mirrorPose(p, view)
     this.pose(p, view)
     const low = this.lowest()
@@ -638,7 +654,7 @@ export class Driver {
       for (const h of hop) if (u > h.from && u < h.to) this.root.position.y += h.h * Math.sin((Math.PI * (u - h.from)) / (h.to - h.from))
       this.root.updateMatrixWorld(true)
     }
-    if (pins) this.applyPins(pins, anim.mode === 'loop' ? (((t % tempo) + tempo) % tempo) / tempo : Math.min(1, Math.max(0, t / tempo)))
+    if (pins) this.applyPins(pins, u)
     this.grip(gripsWith(c.anim))
     if (this.plantHands()) {
       this.skin()
@@ -669,6 +685,12 @@ export class Driver {
     const N = loop ? PIN_N : PIN_N + 1
     const tempo = 1
     const parts = PIN_PARTS
+    // 0. between two keyframes that share floor contacts (hands and toes in a
+    //    push-up), keep those contacts on the floor: interpolating the joint
+    //    angles alone lifts the toes mid-rep. Re-level the whole body with
+    //    the same correction the keyframes got.
+    const rot = this.levelBetween(anim, N, loop)
+    this.sampleRot = rot
     const pos: THREE.Vector3[][] = parts.map(() => [])
     const gap: number[][] = parts.map(() => [])
     for (let i = 0; i < N; i++) {
@@ -678,7 +700,7 @@ export class Driver {
         pos[k][i] = this.partCenter(c, new THREE.Vector3())
       })
     }
-    const planted = (k: number, i: number) => 1 - smooth(1, 2.5, gap[k][i])
+    const planted = (k: number, i: number) => 1 - smooth(2, 4, gap[k][i])
     // 1. body drift: least squares on the frame-to-frame motion of planted parts
     const prev = (i: number) => (loop ? (i + N - 1) % N : i - 1)
     const drift = [0, 1].map((ax) => {
@@ -757,9 +779,80 @@ export class Driver {
         }
       }
     }
-    const out: Pins = { loop, n: N, drift, reach }
+    this.sampleRot = null
+    const out: Pins = { loop, n: N, drift, reach, rot }
     byFlip.set(flip, out)
     return out
+  }
+
+  private sampleRot: number[] | null = null
+
+  /** Per-sample body rotation (deg) that keeps contacts shared by the two surrounding keyframes on the floor. */
+  private levelBetween(anim: Anim, N: number, loop: boolean): number[] | null {
+    const c = this.compile(anim)
+    const n = c.poses.length
+    const cs = c.anim.contacts
+    if (!cs || n < 2) return null
+    const segs = loop && !c.anim.closed ? n : n - 1
+    const w = c.anim.beats && c.anim.beats.length === segs ? c.anim.beats : new Array(segs).fill(1)
+    const total = w.reduce((a, b) => a + b, 0)
+    const view = c.anim.view
+    // the two contacts furthest apart, for a pair of keyframes
+    const pairFor = (k0: number, k1: number): [ContactName, ContactName] | null => {
+      const a = cs[k0] ?? [], b = cs[k1] ?? []
+      const shared = a.filter((x) => b.includes(x))
+      if (shared.length < 2) return null
+      const rig = solve(c.poses[k0], view)
+      let best: [ContactName, ContactName] | null = null, bd = -1
+      for (let i = 0; i < shared.length; i++)
+        for (let j = i + 1; j < shared.length; j++) {
+          const p = contactOf(rig, shared[i]).p, q = contactOf(rig, shared[j]).p
+          const d = Math.hypot(p.x - q.x, p.y - q.y)
+          if (d > bd) (bd = d), (best = [shared[i], shared[j]])
+        }
+      return bd > 25 ? best : null
+    }
+    // rotation that levels the pair, solved on the mesh
+    const levelRot = (p: Pose, pair: [ContactName, ContactName], d0: number) => {
+      const A = this.parts.get(pair[0]), B = this.parts.get(pair[1])
+      if (!A || !B) return 0
+      const g = (d: number) => {
+        this.pose({ ...p, rot: p.rot + d }, view)
+        return this.minY(A) - this.minY(B)
+      }
+      let x0 = d0, x1 = d0 + 1, g0 = g(x0), g1 = g(x1)
+      for (let it = 0; it < 6 && Math.abs(g1) > 0.1; it++) {
+        if (Math.abs(g1 - g0) < 1e-4) break
+        const x2 = Math.max(-25, Math.min(25, x1 - (g1 * (x1 - x0)) / (g1 - g0)))
+        ;(x0 = x1), (g0 = g1), (x1 = x2), (g1 = g(x2))
+      }
+      return Math.abs(g1) < 1.5 ? x1 : 0
+    }
+    const keyRot = new Map<string, number>()
+    const out = new Array(N).fill(0)
+    let any = false, last = 0
+    for (let i = 0; i < N; i++) {
+      const u = i / PIN_N
+      if (!loop && u >= 1) break
+      let acc = 0, s = 0
+      for (; s < segs - 1 && u > acc + w[s] / total; s++) acc += w[s] / total
+      const k0 = s, k1 = (s + 1) % n
+      const pair = pairFor(k0, k1)
+      if (!pair) continue
+      const e = ease(Math.min(1, Math.max(0, (u - acc) / (w[s] / total || 1))))
+      if (e < 1e-3 || e > 1 - 1e-3) continue
+      const key = (k: number) => {
+        const id = `${k}|${pair}`
+        if (!keyRot.has(id)) keyRot.set(id, levelRot(c.poses[k], pair, 0))
+        return keyRot.get(id)!
+      }
+      const base = key(k0) * (1 - e) + key(k1) * e
+      const p = poseAt(c, u, 1)
+      last = levelRot(p, pair, last)
+      out[i] = last - base
+      if (Math.abs(out[i]) > 0.05) any = true
+    }
+    return any ? out : null
   }
 
   private applyPins(P: Pins, u: number) {

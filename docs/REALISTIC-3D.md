@@ -48,6 +48,8 @@ The 2D keyframes are only a starting point. Three layers turn them into poses a 
 
    The file is rewritten after every move, so an interrupted run keeps its progress. To bake in parallel, give each run some of the moves and its own part file, then merge (see the header of the script).
 
+   A keyframe that is symmetric (both sides alike, no sideways lean, contacts on both sides) is made symmetric again after settling: the two sides are averaged and any lateral lean dropped, so the legs do not drift apart and wobble between keyframes (calf raises).
+
    The script prints the energy before and after, the balance margin, clip and float counts per keyframe.
 
 ## At runtime: planted hands and feet, props
@@ -56,13 +58,18 @@ The 2D keyframes are only a starting point. Three layers turn them into poses a 
   - a drift of the whole body over the floor, from a least-squares fit that keeps the parts touching the floor (feet, knees, seat count most, hands less) where they were;
   - for each planted hand and foot, how far it must reach to stay where it was put down, applied with two-bone IK that keeps the limb's bend plane and the hand or foot's orientation.
 
+  - before both, a whole-body rotation that keeps the floor contacts two keyframes share level with each other in between (`levelBetween`): when hands and toes are both planted, as in a push-up, lerping the joint angles alone would lift the toes mid-rep, so the rotation is solved on the mesh for every sample and the keyframes' own values subtracted.
+
   Measured slide per rep of planted parts (sum of frame-to-frame motion while touching): 90 moves over 3 cm before, 52 after, mostly 3–9 cm (push-up hands 37 → under 3 cm). Moves that should leave the floor say so in `poses3d.ts` (`hop`: star jacks, squat jump) instead of sliding the feet.
+- **Forearm pronation** (`lPr`/`rPr`, + = palm down/forward) turns the hand about the forearm, e.g. palms forward for an overhead press.
 - **Flat hands.** A hand on the floor with the palm turned down turns flat about the wrist, and if the palm would then float the forearm (elbow down) or whole arm swings down until it rests.
 - **Props** (`figure/real/props.ts`): a dumbbell in each hand, or band segments between hands and feet (a one-sided side-view pair is shared with the other hand or foot when both limbs move together) or a loop round the thighs. The fingers close round a handle.
 
 ## Covers
 
-`node scripts/realistic/render-covers.cjs [ids]` (dev server on 5173) renders each move's most telling keyframe (a hold's final pose, the loop keyframe furthest from the start, or an override in the script) with the camera fitted tightly, at 480×320 WebP (~14 KB each, 1.9 MB for all). Re-run after changing poses or re-baking.
+`node scripts/realistic/render-covers.cjs [ids]` (dev server on 5173) renders each move's most telling keyframe (a hold's final pose, the loop keyframe furthest from the start, or an override in the script) with the camera fitted tightly, at 480×320 WebP (~14 KB each, 1.9 MB for all). A mat sized to the figure's footprint is drawn under every pose, so a cover shows at a glance whether the move is standing, kneeling or lying. Re-run after changing poses or re-baking.
+
+Hold moves preview by playing in, pausing, then playing back out (ping-pong) instead of jumping back to the start.
 
 ## Costs
 
