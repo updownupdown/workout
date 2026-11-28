@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useReducer, useRef } from 'react'
-import { Pause, Play, SkipBack, SkipForward, Volume2, VolumeX, X, ArrowLeftRight, Repeat } from 'lucide-react'
+import { Pause, Play, SkipBack, SkipForward, Volume2, VolumeX, X, ArrowLeftRight } from 'lucide-react'
 import { breathCycleSecs, readyOf, Session } from '../engine/generator'
 import { CAT_ICON } from '../ui/icons'
 import { Cover } from '../figure/Cover'
@@ -7,7 +7,7 @@ import { BreathPhase, CAT_META } from '../data/moves'
 import { chime, keepAwake, unlockAudio } from '../engine/cues'
 
 const FigureReal = lazy(() => import('../figure/FigureReal'))
-import { fmtClock, stepLabel } from './format'
+import { fmtClock } from './format'
 
 interface Props {
   session: Session
@@ -211,30 +211,9 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
 
   return (
     <main
-      className={`screen player phase-${c.phase} ${c.paused ? 'paused' : ''}`}
+      className={`player phase-${c.phase} ${c.paused ? 'paused' : ''}`}
       style={{ ['--c' as string]: meta.color }}
     >
-      <header className="player-top">
-        <button className="icon-btn ghost" onClick={onExit} aria-label="End session">
-          <X size={22} />
-        </button>
-        <div className="segments" aria-hidden>
-          {steps.map((s, k) => (
-            <span key={s.key + k} style={{ flexGrow: s.secs + TRANSITION }}>
-              <i
-                style={{
-                  transform: `scaleX(${k < c.i ? 1 : k > c.i ? 0 : c.phase === 'ready' ? 0 : Math.min(1, c.t / s.secs)})`,
-                }}
-              />
-            </span>
-          ))}
-        </div>
-        <span className="remaining">{fmtClock(remaining)}</span>
-        <button className="icon-btn ghost" onClick={() => onSound(!sound)} aria-label={sound ? 'Mute chimes' : 'Unmute chimes'}>
-          {sound ? <Volume2 size={20} /> : <VolumeX size={20} />}
-        </button>
-      </header>
-
       <section
         className="stage"
         onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
@@ -262,33 +241,7 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
             </Suspense>
           )
         })()}
-        {c.phase === 'ready' && (
-          <div className="ready" aria-live="polite" aria-label={`Starting in ${readyLeft}`}>
-            <div className="ready-corner">
-              <b>{readyLeft}</b>
-              <span className="ready-bar">
-                <i style={{ transform: `scaleX(${Math.max(0, 1 - c.t / TRANSITION)})` }} />
-              </span>
-            </div>
-          </div>
-        )}
-        <div className="stage-tags">
-          <span className="chip stage-chip" style={{ ['--c' as string]: meta.color }}>
-            <CatIcon size={13} strokeWidth={2.4} /> {meta.label}
-          </span>
-          <span className="stage-tags-right">
-            {st.round && (
-              <span className="chip neutral stage-chip">
-                <Repeat size={12} /> Round {st.round}
-              </span>
-            )}
-            {st.side && (
-              <span className="chip neutral stage-chip">
-                <ArrowLeftRight size={12} /> {st.side === 'right' ? 'Right side' : 'Left side'}
-              </span>
-            )}
-          </span>
-        </div>
+        {c.phase === 'ready' && <div className="ready" />}
         {c.paused && (
           <div className="paused-badge">
             <span>
@@ -299,67 +252,109 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
         )}
       </section>
 
-      <section className="info">
-        <h1 className="move-name">{m.name}</h1>
-        {breath && (
-          <p className="cue" key={breath.phase.kind + breath.index}>
-            {PHASE_WORD[breath.phase.kind]} · {Math.ceil(breath.remaining)}
-          </p>
-        )}
-
-        <div className={`meter ${c.phase === 'ready' ? 'upcoming' : ''}`} aria-live="off">
-          <div className="meter-val">
-            {m.kind === 'reps' ? (
-              <>
-                <b>{Math.max(1, rep)}</b>
-                <small>of {st.reps}</small>
-              </>
-            ) : m.kind === 'breath' ? (
-              <>
-                <b>{Math.min(count, (breath?.cycle ?? 0) + 1)}</b>
-                <small>of {count}</small>
-              </>
-            ) : (
-              <>
-                <b>{fmtClock(workLeft)}</b>
-                <small>hold</small>
-              </>
+      <div className="p-top">
+        <div className="p-inner">
+          <header className="player-top">
+            <button className="icon-btn ghost" onClick={onExit} aria-label="End session">
+              <X size={22} />
+            </button>
+            <div className="segments" aria-hidden>
+              {steps.map((s, k) => (
+                <span key={s.key + k} style={{ flexGrow: s.secs + TRANSITION }}>
+                  <i
+                    style={{
+                      transform: `scaleX(${k < c.i ? 1 : k > c.i ? 0 : c.phase === 'ready' ? 0 : Math.min(1, c.t / s.secs)})`,
+                    }}
+                  />
+                </span>
+              ))}
+            </div>
+            <span className="remaining">{fmtClock(remaining)}</span>
+            <button className="icon-btn ghost" onClick={() => onSound(!sound)} aria-label={sound ? 'Mute chimes' : 'Unmute chimes'}>
+              {sound ? <Volume2 size={20} /> : <VolumeX size={20} />}
+            </button>
+          </header>
+          <div className="p-title">
+            <span className="cat-tag" style={{ ['--c' as string]: meta.color }}>
+              <CatIcon size={15} strokeWidth={2.3} /> {meta.label}
+              {st.round ? <span className="cat-extra">Round {st.round}</span> : null}
+            </span>
+            <div className="p-name-row">
+              <h1 className="move-name">{m.name}</h1>
+              {st.side && (
+                <span className="side-chip">
+                  <ArrowLeftRight size={13} /> {st.side === 'right' ? 'Right' : 'Left'}
+                </span>
+              )}
+            </div>
+            {c.phase === 'ready' && (
+              <div className="ready-row" aria-live="polite" aria-label={`Starting in ${readyLeft}`}>
+                <b>{readyLeft}</b>
+                <span className="ready-bar">
+                  <i style={{ transform: `scaleX(${Math.max(0, 1 - c.t / TRANSITION)})` }} />
+                </span>
+              </div>
             )}
           </div>
-          <div className="bar">
+        </div>
+      </div>
+
+      <div className="p-bottom">
+        <div className="p-inner">
+          {breath && (
+            <p className="cue" key={breath.phase.kind + breath.index}>
+              {PHASE_WORD[breath.phase.kind]} · {Math.ceil(breath.remaining)}
+            </p>
+          )}
+          <div className="p-time-row">
+            <div className={`meter-val ${c.phase === 'ready' ? 'upcoming' : ''}`}>
+              {m.kind === 'reps' ? (
+                <>
+                  <b>{Math.max(1, rep)}</b>
+                  <small>of {st.reps}</small>
+                </>
+              ) : m.kind === 'breath' ? (
+                <>
+                  <b>{Math.min(count, (breath?.cycle ?? 0) + 1)}</b>
+                  <small>of {count}</small>
+                </>
+              ) : (
+                <>
+                  <b>{fmtClock(workLeft)}</b>
+                  <small>hold</small>
+                </>
+              )}
+            </div>
+            {next && (
+              <span className="p-next">
+                <b>Next</b>
+                <span className="p-next-name">
+                  {next.move.name}
+                  {next.side ? ` · ${next.side}` : ''}
+                </span>
+              </span>
+            )}
+          </div>
+          <div className={`bar ${c.phase === 'ready' ? 'upcoming' : ''}`}>
             {Array.from({ length: segs }, (_, k) => (
               <span key={k}>
                 <i style={{ transform: `scaleX(${Math.min(1, Math.max(0, workP * segs - k))})` }} />
               </span>
             ))}
           </div>
-        </div>
-
-        <div className="controls">
-          <button className="ctrl" onClick={back} aria-label="Previous">
-            <SkipBack size={19} fill="currentColor" />
-          </button>
-          <button className="play" onClick={togglePause} aria-label={c.paused ? 'Resume' : 'Pause'}>
-            {c.paused ? <Play size={24} fill="currentColor" /> : <Pause size={24} fill="currentColor" />}
-          </button>
-          <button className="ctrl" onClick={() => goto(c.i + 1)} aria-label="Skip">
-            <SkipForward size={19} fill="currentColor" />
-          </button>
-        </div>
-
-        {next && (
-          <div className="up-next" style={{ ['--c' as string]: CAT_META[next.move.cat].color }}>
-            <small className="up-next-label">Next</small>
-            <span className="up-next-text">
-              <strong>
-                {next.move.name}
-                {next.side ? ` · ${next.side}` : ''}
-              </strong>
-            </span>
-            <span className="up-next-amt">{stepLabel(next)}</span>
+          <div className="controls">
+            <button className="ctrl" onClick={back} aria-label="Previous">
+              <SkipBack size={19} fill="currentColor" />
+            </button>
+            <button className="play" onClick={togglePause} aria-label={c.paused ? 'Resume' : 'Pause'}>
+              {c.paused ? <Play size={22} fill="currentColor" /> : <Pause size={22} fill="currentColor" />}
+            </button>
+            <button className="ctrl" onClick={() => goto(c.i + 1)} aria-label="Skip">
+              <SkipForward size={19} fill="currentColor" />
+            </button>
           </div>
-        )}
-      </section>
+        </div>
+      </div>
     </main>
   )
 }
