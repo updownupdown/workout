@@ -31,7 +31,6 @@ const BLOCK: Record<Block, { label: string; icon: typeof Wind }> = {
   close: { label: 'Rest', icon: Moon },
 }
 
-const FOCUS_LABEL = { balanced: 'Balanced', strength: 'Strength', flow: 'Flow', calm: 'Calm' }
 const INTENSITY_LABEL = { gentle: 'Gentle', steady: 'Steady', strong: 'Strong' }
 
 /** Group steps into blocks, collapsing sided pairs into one row. */
@@ -93,23 +92,11 @@ export function Preview({ session, prefs, title, onPrefs, onChange, onShuffle, o
         </div>
       </header>
 
-      <section className="stats">
-        <div className="stat">
-          <Clock size={17} />
-          <b>{fmtDur(session.totalSecs)}</b>
-          <small>total</small>
-        </div>
-        <div className="stat">
-          <Layers size={17} />
-          <b>{moveCount}</b>
-          <small>moves</small>
-        </div>
-        <div className="stat">
-          <Gauge size={17} />
-          <b>{FOCUS_LABEL[session.settings.focus]}</b>
-          <small>{INTENSITY_LABEL[session.settings.intensity]}</small>
-        </div>
-      </section>
+      <p className="summary">
+        <span><Clock size={16} /> {fmtDur(session.totalSecs)}</span>
+        <span><Layers size={16} /> {moveCount} moves</span>
+        <span><Gauge size={16} /> {INTENSITY_LABEL[session.settings.intensity]}</span>
+      </p>
 
       <div className="timeline">
         {groups.map((g, gi) => {
@@ -130,7 +117,8 @@ export function Preview({ session, prefs, title, onPrefs, onChange, onShuffle, o
                   <Repeat size={16} /> Repeat round 1 · {g.items.length} moves
                 </div>
               ) : (
-                g.items.map(({ step, sided }) => {
+                <div className="tl-list">
+                {g.items.map(({ step, sided }) => {
                   const c = CAT_META[step.move.cat]
                   const swappable = step.move.cat !== 'rest'
                   return (
@@ -163,7 +151,8 @@ export function Preview({ session, prefs, title, onPrefs, onChange, onShuffle, o
                       )}
                     </div>
                   )
-                })
+                })}
+                </div>
               )}
             </section>
           )

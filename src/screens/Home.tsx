@@ -126,7 +126,7 @@ export function Home(p: Props) {
         <div className="sec-head">
           <SecTitle icon={Zap}>Quick session</SecTitle>
         </div>
-        <div className="presets">
+        <div className="presets row-list">
           {PRESETS.map((pr) => {
             const Icon = (pr.theme && THEME_ICONS[pr.theme]) || PRESET_ICON[pr.id as keyof typeof PRESET_ICON] || Sparkles
             return (
