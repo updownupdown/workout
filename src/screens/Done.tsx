@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Clock, Home as HomeIcon, Layers, RotateCcw, Share2, Sparkles } from 'lucide-react'
 import { encodeSession, Session } from '../engine/generator'
 import { shareSession } from '../recent'
-import { LiveFigure } from '../figure/Figure'
+import { Cover } from '../figure/Cover'
 import { CAT_META, MOVE_BY_ID } from '../data/moves'
 import { CAT_ICON } from '../ui/icons'
 import { fmtDur } from './format'
+
+const FigureReal = lazy(() => import('../figure/FigureReal'))
 
 interface Props {
   session: Session
@@ -23,7 +25,9 @@ export function Done({ session, title, onAgain, onNew, onHome }: Props) {
   return (
     <main className="screen done">
       <div className="done-stage">
-        <LiveFigure anim={rest.anim} tempo={rest.tempo} accent={CAT_META.rest.color} />
+        <Suspense fallback={<Cover id={rest.id} eager />}>
+          <FigureReal anim={rest.anim} tempo={rest.tempo} orbit={false} fallback={<Cover id={rest.id} eager />} />
+        </Suspense>
       </div>
       <div className="done-copy">
         <p className="eyebrow">Session complete</p>

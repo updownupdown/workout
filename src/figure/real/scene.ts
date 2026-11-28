@@ -8,6 +8,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { Anim } from '../anim'
 import { Driver } from './rig'
 import { useDQS } from './dqs'
+import { Props } from './props'
 
 /**
  * A lit, shadowed stage with a realistic rigged person on an exercise mat,
@@ -15,10 +16,9 @@ import { useDQS } from './dqs'
  * the standalone /realistic.html playground.
  */
 
-export type Character = 'ava' | 'leo'
+export type Character = 'ava'
 export const CHARACTERS: Record<Character, { label: string; file: string; hair: boolean }> = {
   ava: { label: 'Ava', file: 'female', hair: true },
-  leo: { label: 'Leo', file: 'male', hair: false },
 }
 
 const BASE = import.meta.env.BASE_URL + 'realistic/'
@@ -121,8 +121,10 @@ export const preloadCharacter = (c: Character) => loadAssets(c).then(() => undef
 
 export interface RealSceneOptions {
   quality?: 'high' | 'lite'
-  /** Run the move on the scene's own clock instead of setTime(). */
+  /** Run the move on the scene's own clock instead of setTime(). Holds replay their entry every few seconds. */
   autoTime?: boolean
+  /** Drag to orbit the camera (default true). */
+  orbit?: boolean
 }
 
 export class RealScene {
@@ -132,6 +134,7 @@ export class RealScene {
   readonly controls: OrbitControls
   private key: THREE.DirectionalLight
   private mat: THREE.Mesh
+  private props = new Props()
   driver: Driver | null = null
   private character: Character | null = null
   private anim: Anim | null = null
@@ -161,7 +164,7 @@ export class RealScene {
     r.domElement.style.display = 'block'
     r.domElement.style.width = '100%'
     r.domElement.style.height = '100%'
-    r.domElement.style.touchAction = 'none'
+    r.domElement.style.touchAction = opts.orbit === false ? 'pan-y' : 'none'
     host.appendChild(r.domElement)
 
     const pmrem = new THREE.PMREMGenerator(r)
@@ -175,6 +178,7 @@ export class RealScene {
     c.minDistance = 120
     c.maxDistance = 900
     c.maxPolarAngle = Math.PI / 2 - 0.03
+    c.enabled = opts.orbit ?? true
 
     // Warm key with soft shadows, cool rim from behind, low fill.
     const key = (this.key = new THREE.DirectionalLight(0xfff1e2, 2.6))
@@ -200,7 +204,7 @@ export class RealScene {
     )
     this.mat.position.y = MAT_H / 2
     this.mat.receiveShadow = true
-    this.scene.add(this.mat)
+    this.scene.add(this.mat, this.props.root)
 
     this.ro = new ResizeObserver(() => this.resize())
     this.ro.observe(host)
@@ -295,8 +299,14 @@ export class RealScene {
         this.framedAnim = this.anim
       }
       const a = performance.now()
-      const t = this.autoTime ? (now - this.t0) / 1000 : this.t
-      this.driver.update(this.anim, t, this.tempo, this.flip)
+      let t = this.t
+      if (this.autoTime) {
+        t = (now - this.t0) / 1000
+        // A hold flows into its pose once; replay the entry so a preview keeps showing it.
+        if (this.anim.mode === 'hold') t %= this.tempo + 5
+      }
+      const pose = this.driver.update(this.anim, t, this.tempo, this.flip)
+      this.props.update(this.driver, this.anim, pose, this.flip)
       this.stats.poseMs = this.stats.poseMs * 0.95 + (performance.now() - a) * 0.05
     }
     this.controls.update()
@@ -310,6 +320,7 @@ export class RealScene {
     cancelAnimationFrame(this.raf)
     this.ro.disconnect()
     this.controls.dispose()
+    this.props.dispose()
     this.renderer.dispose()
     this.renderer.domElement.remove()
   }

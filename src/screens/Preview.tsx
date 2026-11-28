@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeftRight, ChevronLeft, Clock, Gauge, Layers, Moon, Play, RefreshCw, Repeat, Share2, Shuffle, Sunrise, Timer, Wind, Zap, Flower } from 'lucide-react'
 import { Block, encodeSession, Prefs, readyOf, Session, Step, swapMove } from '../engine/generator'
 import { shareSession } from '../recent'
-import { Figure } from '../figure/Figure'
+import { Cover } from '../figure/Cover'
 import { CAT_META, Move } from '../data/moves'
 import { fmtDur, stepLabel } from './format'
 import { MoveSheet } from '../ui/MoveSheet'
@@ -123,7 +123,7 @@ export function Preview({ session, prefs, title, onPrefs, onChange, onShuffle, o
                     <div key={step.key} className="tl-row" style={{ ['--c' as string]: c.color }}>
                       <button className="tl-main" onClick={() => setOpen({ move: step.move, block: step.block, swappable })}>
                         <span className="thumb">
-                          <Figure anim={step.move.anim} t={99} tempo={step.move.tempo} accent={c.color} floor={false} />
+                          <Cover id={step.move.id} />
                         </span>
                         <span className="tl-text">
                           <strong>

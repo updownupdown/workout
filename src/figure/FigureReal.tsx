@@ -1,55 +1,53 @@
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Anim } from './anim'
-import { RealScene, type Character } from './real/scene'
+import { RealScene } from './real/scene'
 
 /**
- * Realistic 3D person (see figure/real/), driven by the same pose data as the
- * 2D mannequin. Falls back to `fallback` until the model has loaded, or for
- * good if WebGL is unavailable.
+ * Realistic 3D person (see figure/real/), driven by the move's pose data.
+ * Shows `fallback` (normally the move's pre-rendered cover) until the model has
+ * loaded, or for good if WebGL is unavailable.
  */
 interface Props {
   anim: Anim
-  t: number
   tempo: number
+  /** Move time in seconds. Leave out to let the figure run on its own clock. */
+  t?: number
   flip?: boolean
-  character: Character
+  /** Allow dragging to orbit the camera (off where the page needs to scroll). */
+  orbit?: boolean
   className?: string
   fallback?: ReactNode
 }
 
-export default function FigureReal({ anim, t, tempo, flip, character, className, fallback }: Props) {
+export default function FigureReal({ anim, t, tempo, flip, orbit = true, className, fallback }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<RealScene | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const auto = t === undefined
 
   useEffect(() => {
     let s: RealScene
     try {
-      s = new RealScene(host.current!)
+      s = new RealScene(host.current!, { autoTime: auto, orbit })
     } catch {
       setState('failed')
       return
     }
     s.onReady = () => setState('ready')
     scene.current = s
+    s.setCharacter('ava').catch(() => setState('failed'))
     return () => {
       s.dispose()
       scene.current = null
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  useEffect(() => {
-    const s = scene.current
-    if (!s) return
-    setState((v) => (v === 'failed' ? v : 'loading'))
-    s.setCharacter(character).catch(() => setState('failed'))
-  }, [character])
 
   useLayoutEffect(() => {
     const s = scene.current
     if (!s) return
     s.setMove(anim, tempo, flip)
-    s.setTime(t)
+    if (t !== undefined) s.setTime(t)
   })
 
   return (
@@ -57,7 +55,7 @@ export default function FigureReal({ anim, t, tempo, flip, character, className,
       {state !== 'ready' && fallback}
       <div
         ref={host}
-        className={`figure-real ${className ?? ''}`}
+        className={`figure-real ${orbit ? '' : 'no-orbit'} ${className ?? ''}`}
         style={{ visibility: state === 'ready' ? 'visible' : 'hidden' }}
       />
     </>

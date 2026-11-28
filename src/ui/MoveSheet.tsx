@@ -1,11 +1,14 @@
 import { EyeOff, Heart, RefreshCw } from 'lucide-react'
 import { CAT_META, Move } from '../data/moves'
-import { LiveFigure } from '../figure/Figure'
+import { lazy, Suspense } from 'react'
+import { Cover } from '../figure/Cover'
 import { Prefs } from '../engine/generator'
 import { toggleIn } from '../store'
 import { CAT_ICON } from './icons'
 import { MUSCLE_LABEL, workOf } from '../data/muscles'
 import { Sheet } from './Sheet'
+
+const FigureReal = lazy(() => import('../figure/FigureReal'))
 
 const POSITION_LABEL = {
   standing: 'Standing',
@@ -39,7 +42,15 @@ export function MoveSheet({ move, prefs, onPrefs, onClose, onSwap }: Props) {
     <Sheet onClose={onClose}>
       <div className="move-sheet" style={{ ['--c' as string]: meta.color }}>
         <div className="move-stage">
-          <LiveFigure anim={move.anim} tempo={move.kind === 'breath' ? 4 : move.tempo} accent={meta.color} ghost work={workOf(move)} className="pulse" />
+          <Suspense fallback={<Cover id={move.id} eager />}>
+            <FigureReal
+              key={move.id}
+              anim={move.anim}
+              tempo={move.kind === 'breath' ? 4 : move.tempo}
+              orbit={false}
+              fallback={<Cover id={move.id} eager />}
+            />
+          </Suspense>
         </div>
         <div className="move-title">
           <span className="chip">

@@ -151,6 +151,10 @@ interface ViewState {
   clav: Record<'L' | 'R', THREE.Quaternion>
 }
 
+/** Moves where the hands hold something. */
+const gripsWith = (anim: Anim) =>
+  anim.props === 'dumbbells' || (Array.isArray(anim.band) && anim.band.some(([p, q]) => /Hand$/.test(p) || /Hand$/.test(q)))
+
 export class Driver {
   readonly root: THREE.Object3D
   readonly meshes: THREE.SkinnedMesh[] = []
@@ -176,7 +180,7 @@ export class Driver {
 
   constructor(model: THREE.Object3D, key = '') {
     this.key = key
-    this.headSink = key === 'ava' ? 4 : 1.5
+    this.headSink = 4
     this.root = new THREE.Group()
     this.root.add(model)
     model.traverse((o) => {
@@ -611,8 +615,115 @@ export class Driver {
     const low = this.lowest()
     const a = this.bone(ANCHOR_BONE[flip ? swapLR(anchor) : anchor]).getWorldPosition(_v)
     this.root.position.set(-a.x, this.floorY - low, 0)
+    this.root.updateMatrixWorld(true)
+    this.grip(gripsWith(c.anim))
+    if (this.plantHands()) {
+      this.skin()
+      const low2 = this.lowest()
+      if (low2 < this.floorY - 0.2) this.root.position.y += this.floorY - low2
+    }
     this.skin()
     return p
+  }
+
+  private gripping = false
+  /** Close the fingers around a handle (dumbbells, band), or relax them. */
+  private grip(on: boolean) {
+    if (!on && !this.gripping) return
+    this.gripping = on
+    const st = this.cur
+    for (const S of ['L', 'R'] as const) {
+      for (const k of [0, 1, 2, 3, 4]) for (const j of ['', '1', '2']) {
+        const b = this.bones.get(`${S}_Finger${k}${j}`)
+        if (b) b.quaternion.copy(this.rest.get(b)!.q)
+      }
+      if (!on || !st) continue
+      this.root.updateMatrixWorld(true)
+      const { d, n } = this.handFrame(S)
+      const across = n.clone().cross(d).normalize()
+      for (const k of [1, 2, 3, 4]) {
+        const curl = [1.15, 1.45, 1.0]
+        ;['', '1', '2'].forEach((j, i) => {
+          const b = this.bones.get(`${S}_Finger${k}${j}`)
+          if (!b) return
+          this.setWorldQuat(b, new THREE.Quaternion().setFromAxisAngle(across, -curl[i]).multiply(b.getWorldQuaternion(new THREE.Quaternion())))
+        })
+      }
+      // thumb wraps across the front of the handle
+      ;['', '1', '2'].forEach((j, i) => {
+        const b = this.bones.get(`${S}_Finger0${j}`)
+        if (!b) return
+        this.setWorldQuat(b, new THREE.Quaternion().setFromAxisAngle(d, (S === 'L' ? 1 : -1) * [0.5, 0.5, 0.4][i]).multiply(b.getWorldQuaternion(new THREE.Quaternion())))
+      })
+    }
+  }
+
+  /** Hand frame (world): wrist position, finger direction and palm normal. */
+  handFrame(S: 'L' | 'R') {
+    const st = this.cur!
+    const hand = this.bone(`${S}_Hand`)
+    const q = hand.getWorldQuaternion(new THREE.Quaternion()).multiply(st.neutral.get(`${S}_Hand`)!.clone().invert())
+    return {
+      p: hand.getWorldPosition(new THREE.Vector3()),
+      d: st.hand[S].d.clone().applyQuaternion(q),
+      n: st.hand[S].p.clone().applyQuaternion(q),
+    }
+  }
+
+  /** Centre of a few vertices of a body part (posed, world space). */
+  partCenter(c: ContactName, out = new THREE.Vector3()) {
+    const ids = this.parts.get(c) ?? []
+    out.set(0, 0, 0)
+    const step = Math.max(1, Math.floor(ids.length / 24))
+    let k = 0
+    for (let i = 0; i < ids.length; i += step, k++) out.add(this.vtx(ids[i][0], ids[i][1], _w))
+    return k ? out.divideScalar(k) : out
+  }
+
+  /**
+   * A hand bearing weight on the floor lies flat: palm down, fingers along the
+   * floor. The pose data only gives the wrist an in-plane bend, and the arm's
+   * out-of-plane turns and the settle tip the palm, so near the floor rotate the
+   * hand about the wrist until the palm faces straight down.
+   */
+  private plantHands() {
+    const st = this.cur
+    if (!st) return false
+    this.skin()
+    let moved = false
+    for (const S of ['L', 'R'] as const) {
+      const hand = this.bone(`${S}_Hand`)
+      const qh = hand.getWorldQuaternion(new THREE.Quaternion())
+      const delta = qh.clone().multiply(st.neutral.get(`${S}_Hand`)!.clone().invert())
+      const n = st.hand[S].p.clone().applyQuaternion(delta)
+      const gap = this.minY(this.parts.get(S === 'L' ? 'lHand' : 'rHand') ?? []) - this.floorY
+      const wrist = hand.getWorldPosition(new THREE.Vector3()).y - this.floorY
+      // close to the floor, palm turned more down than up, wrist low
+      const w = (1 - smooth(2, 7, gap)) * smooth(0.1, -0.3, n.y) * (1 - smooth(11, 16, wrist))
+      if (w < 0.01) continue
+      const q = new THREE.Quaternion().setFromUnitVectors(n, new THREE.Vector3(0, -1, 0))
+      q.slerp(new THREE.Quaternion(), 1 - w)
+      const flat = q.multiply(qh)
+      this.setWorldQuat(hand, flat)
+      moved = true
+      // A palm laid flat about a high wrist floats: swing the forearm (elbow on
+      // the floor) or the whole arm down until the palm rests on the floor.
+      this.skin()
+      const lift = this.minY(this.parts.get(S === 'L' ? 'lHand' : 'rHand') ?? []) - this.floorY
+      if (lift < 0.3) continue
+      const elbow = this.bone(`${S}_Forearm`)
+      const pivot = elbow.getWorldPosition(new THREE.Vector3()).y - this.floorY < 12 ? elbow : this.bone(`${S}_UpperArm`)
+      const P = pivot.getWorldPosition(new THREE.Vector3())
+      const v = hand.getWorldPosition(new THREE.Vector3()).sub(P)
+      const vh = new THREE.Vector3(v.x, 0, v.z)
+      const h = vh.length()
+      if (h < 8) continue
+      const axis = vh.clone().cross(new THREE.Vector3(0, 1, 0)).normalize()
+      const ang = -Math.min(Math.min(lift, 8) * w, h * 0.5) / h
+      this.setWorldQuat(pivot, new THREE.Quaternion().setFromAxisAngle(axis, ang).multiply(pivot.getWorldQuaternion(new THREE.Quaternion())))
+      this.setWorldQuat(hand, flat)
+    }
+    return moved
   }
 
   /** The view (side or front) the 3D figure plays a move in. */
