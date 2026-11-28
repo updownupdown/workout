@@ -39,18 +39,10 @@ export function Done({ session, title, onAgain, onNew, onHome, savedName, onSave
         <h1>That's a wrap.</h1>
         <p className="muted">Take a moment before you get up.</p>
       </div>
-      <section className="stats">
-        <div className="stat">
-          <Clock size={17} />
-          <b>{fmtDur(session.totalSecs)}</b>
-          <small>moving</small>
-        </div>
-        <div className="stat">
-          <Layers size={17} />
-          <b>{ids.length}</b>
-          <small>moves</small>
-        </div>
-      </section>
+      <p className="summary">
+        <span><Clock size={16} /> {fmtDur(session.totalSecs)}</span>
+        <span><Layers size={16} /> {ids.length} moves</span>
+      </p>
       <div className="cat-row">
         {cats.map((c) => {
           const Icon = CAT_ICON[c]

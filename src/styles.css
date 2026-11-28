@@ -60,7 +60,8 @@ h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
   background: var(--header); border-bottom: 1px solid var(--line-2);
   box-shadow: 0 0 0 100vmax var(--header); clip-path: inset(0 -100vmax);
 }
-.topbar .icon-btn { background: var(--surface-3); border-color: var(--line-2); }
+.topbar .icon-btn { background: transparent; border-color: transparent; }
+.topbar .icon-btn:hover { background: rgba(255, 255, 255, 0.06); }
 .topbar-actions { display: flex; gap: 8px; }
 .topbar-title { flex: 1; text-align: center; font-weight: 600; font-size: 17px; }
 .icon-spacer { width: 44px; }
@@ -497,7 +498,7 @@ h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .sec-head { display: flex; align-items: center; justify-content: space-between; min-height: 28px; }
 .sec-title { display: flex; align-items: center; gap: 8px; font-size: 17px; }
 .sec-title svg { color: var(--accent-2); }
-.row-list { display: flex; flex-direction: column; gap: 6px; }
+.row-list, .tl-list { display: flex; flex-direction: column; gap: 6px; }
 .recent-row .row-icon { width: 36px; height: 36px; color: var(--ink-2); }
 .saved-row { padding: 4px 4px 4px 8px; }
 .saved-main { flex: 1; display: flex; align-items: center; gap: 12px; text-align: left; min-width: 0; padding: 6px 0; }
@@ -552,3 +553,38 @@ h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .save-form .search { color: var(--ink); }
 .icon-btn.is-saved, .ghost-btn.is-saved { color: var(--accent); }
 .set-block.first { border-top: 0; padding-top: 0; }
+
+/* ============================================================ grouped lists: one surface, divider lines */
+.row-list, .tl-list {
+  gap: 0; border-radius: var(--r-md); overflow: hidden; background: var(--surface); border: 1px solid var(--line);
+}
+.row-list > *, .tl-list > * {
+  background: transparent !important; border: 0 !important; border-radius: 0 !important; margin: 0 !important;
+  position: relative;
+}
+.row-list > * + *::before, .tl-list > * + *::before {
+  content: ''; position: absolute; top: 0; right: 0; left: 62px; height: 1px; background: var(--line-2);
+}
+.tl-list > * + *::before { left: 82px; }
+.row-list > button:active, .tl-main:active { background: rgba(255, 255, 255, 0.04); }
+.tl-list .tl-row { padding: 8px 4px 8px 8px; }
+.row-list .recent-row { padding: 10px 14px 10px 12px; }
+.row-list .saved-row { padding: 4px 4px 4px 12px; }
+.row-list .preset { padding: 10px 14px 10px 12px; }
+.row-list .preset:active { transform: none; }
+.tl-group h3 { margin-bottom: 8px; }
+
+.summary {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; color: var(--ink); font-size: 16px; font-weight: 500;
+  padding: 2px 4px;
+}
+.summary span { display: inline-flex; align-items: center; gap: 7px; }
+.summary svg { color: var(--comp); }
+.done .summary { justify-content: center; }
+/* plain icons in lists and headings, no plates */
+.row-list .row-icon, .row-list .preset-icon { width: 24px; height: 24px; background: none !important; border-radius: 0; }
+.row-list .recent-row, .row-list .saved-main, .row-list .preset { gap: 14px; }
+.row-list > * + *::before { left: 50px; }
+.tl-icon { background: none; width: 20px; }
+.lib-entry { background: var(--surface); border-color: var(--line); }
+.lib-peek span { border-color: var(--surface); }
