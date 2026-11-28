@@ -219,12 +219,6 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
         onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
         onClick={onStageClick}
       >
-        {m.kind === 'breath' && (
-          <div
-            className={`orb ${breath?.phase.kind ?? ''}`}
-            style={{ transform: `translate(-50%, -50%) scale(${0.55 + (breath?.level ?? 0) * 0.45})` }}
-          />
-        )}
         {(() => {
           const tempo = m.kind === 'breath' ? 2 : m.tempo
           const flat = <Cover id={m.id} flip={st.side === 'left'} eager className="stage-fig stage-cover" />
@@ -242,6 +236,12 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
           )
         })()}
         {c.phase === 'ready' && <div className="ready" />}
+        {m.kind === 'breath' && (
+          <div
+            className={`orb ${breath?.phase.kind ?? ''}`}
+            style={{ transform: `translate(-50%, -50%) scale(${0.55 + (breath?.level ?? 0) * 0.45})` }}
+          />
+        )}
         {c.paused && (
           <div className="paused-badge">
             <span>
@@ -328,6 +328,7 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
             {next && (
               <span className="p-next">
                 <b>Next</b>
+
                 <span className="p-next-name">
                   {next.move.name}
                   {next.side ? ` · ${next.side}` : ''}
@@ -346,7 +347,7 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
             <button className="ctrl" onClick={back} aria-label="Previous">
               <SkipBack size={19} fill="currentColor" />
             </button>
-            <button className="play" onClick={togglePause} aria-label={c.paused ? 'Resume' : 'Pause'}>
+            <button className={`play ${c.paused ? 'is-paused' : ''}`} onClick={togglePause} aria-label={c.paused ? 'Resume' : 'Pause'}>
               {c.paused ? <Play size={22} fill="currentColor" /> : <Pause size={22} fill="currentColor" />}
             </button>
             <button className="ctrl" onClick={() => goto(c.i + 1)} aria-label="Skip">

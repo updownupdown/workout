@@ -162,7 +162,7 @@ export function Preview({ session, prefs, title, onPrefs, onChange, onShuffle, o
       <div className="dock">
         <button className="cta" onClick={onStart}>
           <Play size={18} fill="currentColor" />
-          Start session
+          Start
         </button>
       </div>
 

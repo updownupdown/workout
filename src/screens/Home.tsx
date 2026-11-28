@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Bookmark, ChevronRight, History, LayoutGrid, RotateCcw, Scale, Settings2, SlidersHorizontal, Sparkles, Trash2, Waves, Zap, type LucideIcon } from 'lucide-react'
+import { Bookmark, ChevronRight, History, LayoutGrid, Scale, Settings2, SlidersHorizontal, Sparkles, Trash2, Waves, Zap, type LucideIcon } from 'lucide-react'
 import { Prefs, Settings } from '../engine/generator'
 import { PRESETS, Preset } from '../engine/presets'
 import { MOVES } from '../data/moves'
@@ -68,7 +68,6 @@ export function Home(p: Props) {
           <div className="row-list">
             {recents.slice(0, 3).map((r) => (
               <button key={r.code} className="recent-row" onClick={() => p.onOpenCode(r.code)}>
-                <span className="row-icon"><RotateCcw size={17} /></span>
                 <span className="row-text">
                   <strong>{r.label}</strong>
                   <small>{fmtDur(r.secs)} · {ago(r.at)}</small>
@@ -89,7 +88,6 @@ export function Home(p: Props) {
             {saved.map((s) => (
               <div key={s.code} className="recent-row saved-row">
                 <button className="saved-main" onClick={() => p.onOpenCode(s.code)}>
-                  <span className="row-icon saved"><Bookmark size={17} fill="currentColor" /></span>
                   <span className="row-text">
                     <strong>{s.name}</strong>
                     <small>{fmtDur(s.secs)} · {s.moves} moves</small>
@@ -172,7 +170,6 @@ export function Home(p: Props) {
           prefs={prefs}
           onSettings={p.onSettings}
           onPrefs={p.onPrefs}
-          onLibrary={p.onLibrary}
           onInstall={
             install
               ? async () => {

@@ -121,10 +121,10 @@ export function Build({ settings, onSettings, onBack, onPreview, onStart }: Prop
 
       <div className="dock dock-pair">
         <button className="ghost-btn" onClick={onPreview}>
-          <ListChecks size={18} /> Preview moves
+          <ListChecks size={18} /> Customize moves
         </button>
         <button className="cta" onClick={onStart}>
-          <Play size={17} fill="currentColor" /> Start now
+          <Play size={17} fill="currentColor" /> Start
         </button>
       </div>
     </main>
