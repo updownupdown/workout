@@ -312,12 +312,17 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
             {m.kind === 'reps' ? (
               <>
                 <b>{Math.max(1, rep)}</b>
-                <small>/ {st.reps} reps</small>
+                <small>of {st.reps}</small>
+              </>
+            ) : m.kind === 'breath' ? (
+              <>
+                <b>{Math.min(count, (breath?.cycle ?? 0) + 1)}</b>
+                <small>of {count}</small>
               </>
             ) : (
               <>
                 <b>{fmtClock(workLeft)}</b>
-                <small>{m.kind === 'breath' ? `${Math.round(st.secs / breathCycleSecs(m))} breaths` : 'hold'}</small>
+                <small>hold</small>
               </>
             )}
           </div>
@@ -332,23 +337,20 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
 
         <div className="controls">
           <button className="ctrl" onClick={back} aria-label="Previous">
-            <SkipBack size={22} fill="currentColor" />
+            <SkipBack size={19} fill="currentColor" />
           </button>
           <button className="play" onClick={togglePause} aria-label={c.paused ? 'Resume' : 'Pause'}>
-            {c.paused ? <Play size={30} fill="currentColor" /> : <Pause size={30} fill="currentColor" />}
+            {c.paused ? <Play size={24} fill="currentColor" /> : <Pause size={24} fill="currentColor" />}
           </button>
           <button className="ctrl" onClick={() => goto(c.i + 1)} aria-label="Skip">
-            <SkipForward size={22} fill="currentColor" />
+            <SkipForward size={19} fill="currentColor" />
           </button>
         </div>
 
         {next && (
           <div className="up-next" style={{ ['--c' as string]: CAT_META[next.move.cat].color }}>
-            <span className="thumb">
-              <Cover id={next.move.id} flip={next.side === 'left'} />
-            </span>
+            <small className="up-next-label">Next</small>
             <span className="up-next-text">
-              <small>Up next</small>
               <strong>
                 {next.move.name}
                 {next.side ? ` · ${next.side}` : ''}
