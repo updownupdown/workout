@@ -149,7 +149,21 @@ export function App() {
       />
     )
   if (screen === 'build')
-    return <Build settings={settings} onSettings={setSettings} onBack={() => setScreen('home')} onBuild={() => build()} />
+    return (
+      <Build
+        settings={settings}
+        onSettings={setSettings}
+        onBack={() => setScreen('home')}
+        onPreview={() => build()}
+        onStart={() => {
+          const s = generate(settings, prefs)
+          setSession(s)
+          setPreviewFrom('build')
+          addRecent({ code: encodeSession(s), label: sessionTitle(s.settings), secs: s.totalSecs })
+          setScreen('play')
+        }}
+      />
+    )
   if (screen === 'library')
     return <Library prefs={prefs} onPrefs={setPrefs} onBack={() => setScreen('home')} />
   return (
