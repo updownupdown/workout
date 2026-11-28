@@ -6,11 +6,11 @@
  *   node scripts/realistic/bake-poses.cjs [ids]     # all moves, or a comma list (merged into the file)
  *
  * The file is rewritten after every move, so an interrupted run keeps its
- * progress. To bake the bodies in parallel, give each run its own part file
- * and merge afterwards:
- *   CHARS=ava PART=/tmp/ava.json node scripts/realistic/bake-poses.cjs &
- *   CHARS=leo PART=/tmp/leo.json node scripts/realistic/bake-poses.cjs &
- *   node scripts/realistic/bake-poses.cjs --merge /tmp/ava.json /tmp/leo.json
+ * progress. To bake in parallel, split the moves over runs that each write
+ * their own part file, and merge afterwards:
+ *   PART=/tmp/a.json node scripts/realistic/bake-poses.cjs id1,id2,... &
+ *   PART=/tmp/b.json node scripts/realistic/bake-poses.cjs id3,id4,... &
+ *   node scripts/realistic/bake-poses.cjs --merge /tmp/a.json /tmp/b.json
  *
  * Uses Playwright's Chromium with software WebGL.
  */
@@ -60,7 +60,7 @@ function readExisting() {
   }
   const ids = process.argv[2] || ''
   const part = process.env.PART
-  const chars = (process.env.CHARS || 'ava,leo').split(',')
+  const chars = (process.env.CHARS || 'ava').split(',')
   const all = part ? {} : readExisting()
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
   for (const c of chars) {

@@ -1,10 +1,10 @@
 # Realistic 3D figure
 
-The player always shows a 3D person; Settings → Figure picks Ava or Leo (the 2D mannequin is still used for small thumbnails, and as a fallback while the model loads or if WebGL is unavailable). Playground with every move: `https://updownupdown.github.io/workout/realistic.html`.
+Every figure in the app is one 3D person, Ava. The player, the move sheet in the library and the done screen show her live; lists (library, session preview, up next) show a pre-rendered cover of each move (`public/covers/<id>.webp`), which also stands in while the model loads or if WebGL is unavailable. There is no 2D drawing any more; the 2D side/front keyframes remain the authoring format. Playground with every move: `https://updownupdown.github.io/workout/realistic.html`.
 
 ## What it is
 
-- A rigged, textured human (two characters) rendered with three.js, driven by the **same pose data** as the 2D mannequin. Every move in the app plays; there is no per-move 3D animation work.
+- A rigged, textured human rendered with three.js, driven by the move's 2D keyframes plus 3D extras. Every move in the app plays; there is no per-move 3D animation work.
 - Source: `src/figure/real/` (`rig.ts` retargeting, `dqs.ts` dual-quaternion skinning, `scene.ts` stage and loading), `src/figure/FigureReal.tsx` for the player, `src/realistic/` for the playground page. Asset pipeline: `scripts/realistic/`.
 
 ## How the pose data drives the rig
@@ -42,19 +42,33 @@ The 2D keyframes are only a starting point. Three layers turn them into poses a 
 
    ```
    npx vite --port 5173 &
-   node scripts/realistic/bake-poses.cjs            # every move, both bodies (~40 min each)
+   node scripts/realistic/bake-poses.cjs            # every move (~70 min; split over parallel runs to go faster)
    node scripts/realistic/bake-poses.cjs squat,plank # just these
    ```
 
-   The file is rewritten after every move, so an interrupted run keeps its progress. To bake both bodies in parallel, give each run its own part file and merge (see the header of the script).
+   The file is rewritten after every move, so an interrupted run keeps its progress. To bake in parallel, give each run some of the moves and its own part file, then merge (see the header of the script).
 
    The script prints the energy before and after, the balance margin, clip and float counts per keyframe.
+
+## At runtime: planted hands and feet, props
+
+- **Pinning** (`Driver.pins`, `rig.ts`). Each move is sampled 48 times per cycle (or over a hold's entry) and two corrections are cached per move and side:
+  - a drift of the whole body over the floor, from a least-squares fit that keeps the parts touching the floor (feet, knees, seat count most, hands less) where they were;
+  - for each planted hand and foot, how far it must reach to stay where it was put down, applied with two-bone IK that keeps the limb's bend plane and the hand or foot's orientation.
+
+  Measured slide per rep of planted parts (sum of frame-to-frame motion while touching): 90 moves over 3 cm before, 52 after, mostly 3–9 cm (push-up hands 37 → under 3 cm). Moves that should leave the floor say so in `poses3d.ts` (`hop`: star jacks, squat jump) instead of sliding the feet.
+- **Flat hands.** A hand on the floor with the palm turned down turns flat about the wrist, and if the palm would then float the forearm (elbow down) or whole arm swings down until it rests.
+- **Props** (`figure/real/props.ts`): a dumbbell in each hand, or band segments between hands and feet (a one-sided side-view pair is shared with the other hand or foot when both limbs move together) or a loop round the thighs. The fingers close round a handle.
+
+## Covers
+
+`node scripts/realistic/render-covers.cjs [ids]` (dev server on 5173) renders each move's most telling keyframe (a hold's final pose, the loop keyframe furthest from the start, or an override in the script) with the camera fitted tightly, at 480×320 WebP (~14 KB each, 1.9 MB for all). Re-run after changing poses or re-baking.
 
 ## Costs
 
 | | |
 |---|---|
-| Model download (per character) | ~0.6 MB: 0.18–0.2 MB geometry (glTF + meshopt) and ~0.4 MB WebP textures (1024² colour, normal, roughness for body and head) |
+| Model download | ~0.6 MB: 0.18–0.2 MB geometry (glTF + meshopt) and ~0.4 MB WebP textures (1024² colour, normal, roughness for body and head) |
 | Code | three.js core ~134 KB gzip (already shipped lazily for the 3D toggle) + ~26 KB gzip for loader, decoder and page |
 | GPU | ~9k triangles, 3 draw calls, one 1024–2048² shadow map. Should hold 60 fps on any recent phone; the stats line on the page shows live fps |
 | Offline | Not precached; cached by the service worker (CacheFirst) the first time a figure loads, then works offline |
@@ -65,12 +79,12 @@ Microsoft Rocketbox Avatar Library, MIT licence since Dec 2020 (commercial use a
 
 ## Known limits / what "production" would add
 
-- Skinning is dual-quaternion (GPU shader patch plus the same maths on the CPU for floor contacts), which removes the worst shoulder and hip pinching. Loose clothing (Leo's shorts) still flares in very deep hip flexion; corrective blend shapes would be the next step.
+- Skinning is dual-quaternion (GPU shader patch plus the same maths on the CPU for floor contacts), which removes the worst shoulder and hip pinching. Corrective blend shapes would be the next step for very deep hip flexion.
 - Hands: the data only has wrist bend, so the forearm pronates as the wrist bends (palms flat for push-ups, down dog, planks); half the twist goes in the forearm, half at the wrist.
 - Shoulders: collarbones lift slightly as arms go overhead; deep hip flexion tips the pelvis toward the thighs.
 - Sided moves on the left side mirror the pose data (left and right swapped) rather than mirroring the mesh.
 - Out-of-plane motion is limited to the extras above; feet can't turn out independently of the leg (e.g. the front foot in warrior II).
-- Balance is checked at keyframes, not in between; fast moves (jumps, marching) are judged on their keyframes only.
-- Hands are a fixed relaxed pose; no finger posing. Dumbbells and bands are not drawn yet.
+- Balance is checked at keyframes, not in between. Pinning is a runtime correction on top of the settled keyframes; a hold's entry (stepping into a lunge) may still slide the moving foot.
+- Fingers are relaxed, or closed round a dumbbell or band.
 - Muscle highlight would need a mask texture per muscle group.
 - Rocketbox meshes are mid-poly (2010s game quality). A higher-end look means a custom character (e.g. MakeHuman/MPFB, CC0 output) at 2–4× the download.

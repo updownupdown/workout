@@ -1,4 +1,4 @@
-import type { Anim, Reach } from '../figure/anim'
+import type { Anim, Hop, Reach } from '../figure/anim'
 import type { AnchorName, ContactName, PoseInput, View } from '../figure/skeleton'
 
 /**
@@ -20,6 +20,8 @@ export interface Fix3D {
   touch?: (ContactName[] | null)[]
   /** Hands holding on to the body, per keyframe. */
   reach?: (Reach[] | null)[]
+  /** Leave the floor (jumps). */
+  hop?: Hop[]
 }
 
 // ---------------------------------------------------------------- building blocks
@@ -69,6 +71,9 @@ const both = <T,>(p: T, n: number): T[] => Array.from({ length: n }, () => p)
 const hands = (n: number) => both(HANDS, n)
 
 export const FIX3D: Record<string, Fix3D> = {
+  // jumps leave the floor instead of sliding the feet out and in
+  'star-jacks': { hop: [{ from: 0.04, to: 0.42, h: 7 }, { from: 0.54, to: 0.92, h: 7 }] },
+  'squat-jump': { hop: [{ from: 0.3, to: 0.72, h: 14 }] },
   // seated, facing the viewer: in 2D the shins folded back under the body
   'box-breath': BREATH,
   'coherent-breath': BREATH,
@@ -165,7 +170,7 @@ export const FIX3D: Record<string, Fix3D> = {
   'db-floor-press': { touch: [['lElbow', 'rElbow'], null] },
   locust: { frames: [{ lShX: 10, rShX: 10 }, null], touch: [HANDS, null] },
   superman: { touch: [HANDS, null] },
-  sphinx: { touch: [HANDS, null] },
+  sphinx: { touch: [HANDS, ['lHand', 'rHand', 'lElbow', 'rElbow']], frames: [null, { lWr: -15, rWr: -15 }] },
 
   // all fours and folds
   child: {
@@ -197,6 +202,7 @@ export function for3D(anim: Anim): Anim {
     contacts: f.contacts ?? (f.replace ? undefined : anim.contacts),
     touch: f.touch,
     reach: f.reach,
+    hop: f.hop,
   }
   fixed.set(anim, out)
   return out

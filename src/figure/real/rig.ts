@@ -151,6 +151,20 @@ interface ViewState {
   clav: Record<'L' | 'R', THREE.Quaternion>
 }
 
+const PIN_N = 48
+const PIN_PARTS: ContactName[] = ['lHeel', 'rHeel', 'lToe', 'rToe', 'lHand', 'rHand', 'lKnee', 'rKnee', 'pelvis']
+const PIN_WEIGHT: Partial<Record<ContactName, number>> = {
+  lHeel: 1, rHeel: 1, lToe: 1, rToe: 1, lKnee: 1, rKnee: 1, pelvis: 1.5, lHand: 0.3, rHand: 0.3,
+}
+interface Pins {
+  loop: boolean
+  n: number
+  /** Body shift over the floor per sample, x and z. */
+  drift: number[][]
+  /** Per sample, how far a planted hand or foot must reach to stay put. */
+  reach: Record<'lHand' | 'rHand' | 'lFoot' | 'rFoot', (THREE.Vector3 | undefined)[]>
+}
+
 /** Moves where the hands hold something. */
 const gripsWith = (anim: Anim) =>
   anim.props === 'dumbbells' || (Array.isArray(anim.band) && anim.band.some(([p, q]) => /Hand$/.test(p) || /Hand$/.test(q)))
@@ -606,9 +620,11 @@ export class Driver {
   }
 
   /** Pose at time t, grounded on the floor and pinned at the move's anchor. */
-  update(anim: Anim, t: number, tempo: number, flip = false) {
+  update(anim: Anim, t: number, tempo: number, flip = false, pin = true) {
     const c = this.compile(anim)
     const { view, anchor } = c.anim
+    // (sampling the pins poses the body, so do it first)
+    const pins = pin && c.poses.length > 1 ? this.pins(anim, flip) : null
     let p = poseAt(c, t, tempo)
     if (flip) p = mirrorPose(p, view)
     this.pose(p, view)
@@ -616,6 +632,13 @@ export class Driver {
     const a = this.bone(ANCHOR_BONE[flip ? swapLR(anchor) : anchor]).getWorldPosition(_v)
     this.root.position.set(-a.x, this.floorY - low, 0)
     this.root.updateMatrixWorld(true)
+    const hop = c.anim.hop ?? anim.hop
+    if (hop && anim.mode === 'loop') {
+      const u = (((t % tempo) + tempo) % tempo) / tempo
+      for (const h of hop) if (u > h.from && u < h.to) this.root.position.y += h.h * Math.sin((Math.PI * (u - h.from)) / (h.to - h.from))
+      this.root.updateMatrixWorld(true)
+    }
+    if (pins) this.applyPins(pins, anim.mode === 'loop' ? (((t % tempo) + tempo) % tempo) / tempo : Math.min(1, Math.max(0, t / tempo)))
     this.grip(gripsWith(c.anim))
     if (this.plantHands()) {
       this.skin()
@@ -624,6 +647,171 @@ export class Driver {
     }
     this.skin()
     return p
+  }
+
+  private pinCache = new WeakMap<Anim, Map<boolean, Pins>>()
+
+  /**
+   * Keep planted hands and feet from sliding. The keyframes come from a 2D
+   * side or front view, and a body of different proportions pinned at a single
+   * anchor lets other contacts skate (hands in a push-up, the standing foot in
+   * a march). Sample one cycle (or a hold's entry), then
+   *  - shift the body over the floor so the parts on the floor move as little
+   *    as possible (feet, knees and seat count most), and
+   *  - reach each planted hand and foot back to where it was put down.
+   */
+  private pins(anim: Anim, flip: boolean): Pins {
+    let byFlip = this.pinCache.get(anim)
+    if (!byFlip) this.pinCache.set(anim, (byFlip = new Map()))
+    const hit = byFlip.get(flip)
+    if (hit) return hit
+    const loop = anim.mode === 'loop'
+    const N = loop ? PIN_N : PIN_N + 1
+    const tempo = 1
+    const parts = PIN_PARTS
+    const pos: THREE.Vector3[][] = parts.map(() => [])
+    const gap: number[][] = parts.map(() => [])
+    for (let i = 0; i < N; i++) {
+      this.update(anim, (i / PIN_N) * tempo, tempo, flip, false)
+      parts.forEach((c, k) => {
+        gap[k][i] = this.partY(c) - this.floorY
+        pos[k][i] = this.partCenter(c, new THREE.Vector3())
+      })
+    }
+    const planted = (k: number, i: number) => 1 - smooth(1, 2.5, gap[k][i])
+    // 1. body drift: least squares on the frame-to-frame motion of planted parts
+    const prev = (i: number) => (loop ? (i + N - 1) % N : i - 1)
+    const drift = [0, 1].map((ax) => {
+      const W: number[] = [], R: number[] = []
+      for (let i = 0; i < N; i++) {
+        const j = prev(i)
+        let w = 0, r = 0
+        if (j >= 0)
+          parts.forEach((c, k) => {
+            const wk = Math.min(planted(k, i), planted(k, j)) * (PIN_WEIGHT[c] ?? 0)
+            const dc = ax ? pos[k][i].z - pos[k][j].z : pos[k][i].x - pos[k][j].x
+            w += wk
+            r += wk * dc
+          })
+        W[i] = w
+        R[i] = w > 0 ? r / w : 0
+      }
+      // minimise sum W_i (d_i - d_prev + R_i)^2 + lambda d_i^2  (Gauss-Seidel)
+      const d = new Array(N).fill(0)
+      const lam = 0.002
+      for (let it = 0; it < 400; it++)
+        for (let i = 0; i < N; i++) {
+          let num = 0, den = lam
+          const j = prev(i)
+          if (j >= 0) {
+            num += W[i] * (d[j] - R[i])
+            den += W[i]
+          }
+          const n = loop ? (i + 1) % N : i + 1
+          if (n < N && (loop || n > 0)) {
+            num += W[n] * (d[n] + R[n])
+            den += W[n]
+          }
+          d[i] = num / den
+        }
+      return d
+    })
+    // 2. where each planted hand / foot should stay: the mean of its planted stretch
+    const reach: Record<'lHand' | 'rHand' | 'lFoot' | 'rFoot', THREE.Vector3[]> = { lHand: [], rHand: [], lFoot: [], rFoot: [] }
+    for (const end of ['lHand', 'rHand', 'lFoot', 'rFoot'] as const) {
+      const ks = end.endsWith('Hand') ? [parts.indexOf(end as ContactName)] : [parts.indexOf(`${end[0]}Heel` as ContactName), parts.indexOf(`${end[0]}Toe` as ContactName)]
+      const at = (k: number, i: number) => new THREE.Vector3(pos[k][i].x + drift[0][i], 0, pos[k][i].z + drift[1][i])
+      for (const k of ks) {
+        const on = (i: number) => planted(k, i) > 0.05
+        const done = new Array(N).fill(false)
+        for (let i0 = 0; i0 < N; i0++) {
+          if (done[i0] || !on(i0)) continue
+          // collect the stretch (wrapping for loops)
+          let s = i0
+          if (loop && i0 === 0) while (on(prev(s)) && prev(s) !== i0) s = prev(s)
+          const idx: number[] = []
+          for (let i = s; on(i) && !done[i]; i = loop ? (i + 1) % N : i + 1) {
+            idx.push(i)
+            done[i] = true
+            if (!loop && i + 1 >= N) break
+          }
+          // A loop keeps the part at its mean position; a hold at where it ends
+          // up, so the settled final pose is left as it is.
+          const mean = new THREE.Vector3()
+          if (!loop) mean.copy(at(k, idx[idx.length - 1]))
+          else {
+            let ws = 0
+            for (const i of idx) {
+              const w = planted(k, i)
+              mean.addScaledVector(at(k, i), w)
+              ws += w
+            }
+            mean.divideScalar(ws)
+          }
+          for (const i of idx) {
+            const e = mean.clone().sub(at(k, i)).multiplyScalar(planted(k, i))
+            const cur = reach[end][i]
+            // a foot on heel and toe: average the two
+            reach[end][i] = cur ? cur.add(e).multiplyScalar(0.5) : e
+          }
+        }
+      }
+    }
+    const out: Pins = { loop, n: N, drift, reach }
+    byFlip.set(flip, out)
+    return out
+  }
+
+  private applyPins(P: Pins, u: number) {
+    const f = u * PIN_N
+    const i0 = Math.min(P.n - 1, Math.floor(f))
+    const i1 = P.loop ? (i0 + 1) % P.n : Math.min(P.n - 1, i0 + 1)
+    const a = f - Math.floor(f)
+    const lerp = (x: number[]) => x[i0] * (1 - a) + x[i1] * a
+    this.root.position.x += lerp(P.drift[0])
+    this.root.position.z += lerp(P.drift[1])
+    this.root.updateMatrixWorld(true)
+    for (const end of ['lHand', 'rHand', 'lFoot', 'rFoot'] as const) {
+      const e0 = P.reach[end][i0]
+      const e1 = P.reach[end][i1]
+      if (!e0 && !e1) continue
+      const e = new THREE.Vector3()
+      if (e0) e.addScaledVector(e0, 1 - a)
+      if (e1) e.addScaledVector(e1, a)
+      if (e.lengthSq() < 0.04) continue
+      const S = end[0] === 'l' ? 'L' : 'R'
+      const arm = end.endsWith('Hand')
+      this.reachIK(this.bone(`${S}_${arm ? 'UpperArm' : 'Thigh'}`), this.bone(`${S}_${arm ? 'Forearm' : 'Calf'}`), this.bone(`${S}_${arm ? 'Hand' : 'Foot'}`), e)
+    }
+  }
+
+  /** Two-bone IK: move the end joint by `delta` (world), keeping the limb's bend plane and the end's orientation. */
+  private reachIK(upper: THREE.Bone, lower: THREE.Bone, end: THREE.Bone, delta: THREE.Vector3) {
+    const S = upper.getWorldPosition(new THREE.Vector3())
+    const E = lower.getWorldPosition(new THREE.Vector3())
+    const W = end.getWorldPosition(new THREE.Vector3())
+    const qEnd = end.getWorldQuaternion(new THREE.Quaternion())
+    const la = E.distanceTo(S)
+    const lb = W.distanceTo(E)
+    const T = W.clone().add(delta)
+    const st = T.clone().sub(S)
+    const d = Math.min(la + lb - 0.05, Math.max(Math.abs(la - lb) + 0.05, st.length()))
+    const dir = st.normalize()
+    // keep the elbow / knee on the side it bends to now
+    const perp = E.clone().sub(S)
+    perp.addScaledVector(dir, -perp.dot(dir))
+    if (perp.lengthSq() < 1e-4) return
+    perp.normalize()
+    const cosA = (la * la + d * d - lb * lb) / (2 * la * d)
+    const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA))
+    const E2 = S.clone().addScaledVector(dir, la * cosA).addScaledVector(perp, la * sinA)
+    const q1 = new THREE.Quaternion().setFromUnitVectors(E.clone().sub(S).normalize(), E2.clone().sub(S).normalize())
+    this.setWorldQuat(upper, q1.multiply(upper.getWorldQuaternion(new THREE.Quaternion())))
+    const Wn = end.getWorldPosition(new THREE.Vector3())
+    const T2 = S.clone().addScaledVector(dir, d)
+    const q2 = new THREE.Quaternion().setFromUnitVectors(Wn.sub(E2).normalize(), T2.sub(E2).normalize())
+    this.setWorldQuat(lower, q2.multiply(lower.getWorldQuaternion(new THREE.Quaternion())))
+    this.setWorldQuat(end, qEnd)
   }
 
   private gripping = false

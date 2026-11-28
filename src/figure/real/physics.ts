@@ -462,7 +462,9 @@ export function withPairs(pose: Pose, contacts: ContactName[]): ContactName[] {
   for (const c of contacts) {
     const m = /^([lr])(Hand|Elbow|Knee|Heel|Toe)$/.exec(c)
     if (!m) continue
-    const chain = m[2] === 'Hand' ? ['Sh', 'El', 'Wr'] : m[2] === 'Elbow' ? ['Sh'] : m[2] === 'Knee' ? ['Hip', 'Knee'] : ['Hip', 'Knee', 'Ank']
+    // Wrist and ankle are left out: the 2D data often only sets them on the
+    // near side, and the settle is free to plant the far hand or foot.
+    const chain = m[2] === 'Hand' ? ['Sh', 'El'] : m[2] === 'Elbow' ? ['Sh'] : ['Hip', 'Knee']
     if (same(...chain)) out.add(`${m[1] === 'l' ? 'r' : 'l'}${m[2]}` as ContactName)
   }
   return [...out]

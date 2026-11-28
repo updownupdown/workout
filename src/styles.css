@@ -244,7 +244,7 @@ h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 }
 .tl-main { flex: 1; display: flex; align-items: center; gap: 12px; text-align: left; min-width: 0; }
 .thumb {
-  width: 64px; height: 56px; flex: none; border-radius: 13px; padding: 6px; display: block;
+  width: 64px; height: 56px; flex: none; border-radius: 13px; padding: 2px; display: block; overflow: hidden;
   background: radial-gradient(80% 80% at 50% 100%, color-mix(in srgb, var(--c) 18%, transparent), transparent 75%), var(--bg);
 }
 .tl-text { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -412,7 +412,7 @@ h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .lib-card small { display: flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 13px; padding: 0 4px; }
 .lib-card.is-hidden { opacity: 0.45; }
 .lib-fig {
-  position: relative; display: block; height: 104px; border-radius: 13px; padding: 12px;
+  position: relative; display: block; height: 112px; border-radius: 13px; padding: 4px; overflow: hidden;
   background: radial-gradient(80% 80% at 50% 100%, color-mix(in srgb, var(--c) 16%, transparent), transparent 75%), var(--bg);
 }
 .lib-flag { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); color: #ff6f8f; }
