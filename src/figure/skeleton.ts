@@ -54,6 +54,9 @@ export interface Pose {
   rShTw: number
   lHipTw: number
   rHipTw: number
+  /** Forearm rotation, + = pronation (palm turns down / forward), on top of the automatic palm-down turn. */
+  lPr: number
+  rPr: number
   /** Upper-body rotation about the spine, + = chest turns to the figure's left. */
   twist: number
   /** Head turn, + = to the figure's left. */
@@ -94,6 +97,8 @@ export const NEUTRAL: Pose = {
   rShTw: 0,
   lHipTw: 0,
   rHipTw: 0,
+  lPr: 0,
+  rPr: 0,
   twist: 0,
   headTw: 0,
   tilt: 0,

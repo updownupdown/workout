@@ -121,7 +121,7 @@ export const preloadCharacter = (c: Character) => loadAssets(c).then(() => undef
 
 export interface RealSceneOptions {
   quality?: 'high' | 'lite'
-  /** Run the move on the scene's own clock instead of setTime(). Holds replay their entry every few seconds. */
+  /** Run the move on the scene's own clock instead of setTime(). Holds flow in, hold, and flow back out. */
   autoTime?: boolean
   /** Drag to orbit the camera (default true). */
   orbit?: boolean
@@ -302,8 +302,14 @@ export class RealScene {
       let t = this.t
       if (this.autoTime) {
         t = (now - this.t0) / 1000
-        // A hold flows into its pose once; replay the entry so a preview keeps showing it.
-        if (this.anim.mode === 'hold') t %= this.tempo + 5
+        // A hold flows into its pose once: in a preview, flow in, hold, flow
+        // back out the same way and pause, so it loops without a jump.
+        if (this.anim.mode === 'hold') {
+          const T = this.tempo
+          const HOLD = 3
+          const c = t % (2 * T + HOLD + 0.8)
+          t = c < T + HOLD ? c : c < 2 * T + HOLD ? 2 * T + HOLD - c : 0
+        }
       }
       const pose = this.driver.update(this.anim, t, this.tempo, this.flip)
       this.props.update(this.driver, this.anim, pose, this.flip)

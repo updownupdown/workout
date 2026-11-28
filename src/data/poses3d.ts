@@ -74,6 +74,27 @@ export const FIX3D: Record<string, Fix3D> = {
   // jumps leave the floor instead of sliding the feet out and in
   'star-jacks': { hop: [{ from: 0.04, to: 0.42, h: 7 }, { from: 0.54, to: 0.92, h: 7 }] },
   'squat-jump': { hop: [{ from: 0.3, to: 0.72, h: 14 }] },
+
+  // small circles with the arms out to the sides (a full sagittal circle takes
+  // the arm behind the back further than a shoulder goes)
+  'arm-circles': {
+    view: 'front',
+    anchor: 'pelvis',
+    replace: [
+      { lSh: 102, rSh: 102 },
+      { lSh: 90, rSh: 90, lShX: 16, rShX: 16 },
+      { lSh: 78, rSh: 78 },
+      { lSh: 90, rSh: 90, lShX: -16, rShX: -16 },
+      { lSh: 102, rSh: 102 },
+    ],
+  },
+  // palms face forward at the shoulders and overhead
+  'db-press': { frames: [{ lPr: 90, rPr: 90 }, { lPr: 90, rPr: 90 }] },
+  'shoulder-taps': {
+    frames: [null, { rSh: 115, rEl: 150, rWr: 0 }],
+    reach: [null, [{ hand: 'R', to: 'L_UpperArm', d: 7 }]],
+  },
+  'half-moon': { frames: [{ lHip: 0, rHip: 0 }, null], touch: [null, ['rHand', 'rHeel', 'rToe']] },
   // seated, facing the viewer: in 2D the shins folded back under the body
   'box-breath': BREATH,
   'coherent-breath': BREATH,
@@ -170,11 +191,14 @@ export const FIX3D: Record<string, Fix3D> = {
   'db-floor-press': { touch: [['lElbow', 'rElbow'], null] },
   locust: { frames: [{ lShX: 10, rShX: 10 }, null], touch: [HANDS, null] },
   superman: { touch: [HANDS, null] },
+  // chest higher, arms straighter, hands flat under the shoulders
+  cobra: { frames: [null, { spine: -72, head: -22, lSh: -10, rSh: -10, lEl: 55, rEl: 55, lWr: 45, rWr: 45 }], touch: [HANDS, HANDS] },
   sphinx: { touch: [HANDS, ['lHand', 'rHand', 'lElbow', 'rElbow']], frames: [null, { lWr: -15, rWr: -15 }] },
 
   // all fours and folds
   child: {
-    frames: [null, { lSh: 178, rSh: 178, lEl: 0, rEl: 0, lWr: 0, rWr: 0, lHip: 152, rHip: 152, lKnee: 150, rKnee: 150, lHipX: 14, rHipX: 14, lAnk: 85, rAnk: 85 }],
+    // start sitting tall on the heels, arms by the sides, then fold forward
+    frames: [{ rot: 0, torso: 0, spine: 0, head: 0, lSh: 4, rSh: 4, lEl: 6, rEl: 6, lWr: 0, rWr: 0, lHip: 92, rHip: 92, lKnee: 152, rKnee: 152, lHipX: 8, rHipX: 8, lAnk: 85, rAnk: 85 }, { lSh: 178, rSh: 178, lEl: 0, rEl: 0, lWr: 0, rWr: 0, lHip: 152, rHip: 152, lKnee: 150, rKnee: 150, lHipX: 14, rHipX: 14, lAnk: 85, rAnk: 85 }],
     contacts: [['rKnee', 'rToe'], ['lHand', 'rHand', 'rKnee', 'rToe']],
   },
   puppy: { frames: [null, { lSh: 188, rSh: 188, lEl: 0, rEl: 0, lWr: 0, rWr: 0 }] },
