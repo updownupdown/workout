@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, EyeOff, Heart, Search, X } from 'lucide-react'
 import { Category, CAT_META, Move, MOVES } from '../data/moves'
-import { Figure } from '../figure/Figure'
+import { Cover } from '../figure/Cover'
 import { Prefs } from '../engine/generator'
 import { Pills } from '../ui/Pills'
 import { MoveSheet } from '../ui/MoveSheet'
@@ -74,7 +74,7 @@ export function Library({ prefs, onPrefs, onBack }: { prefs: Prefs; onPrefs: (p:
                 style={{ ['--c' as string]: CAT_META[m.cat].color }}
               >
                 <span className="lib-fig">
-                  <Figure anim={m.anim} t={99} tempo={m.tempo} accent={CAT_META[m.cat].color} floor={false} />
+                  <Cover id={m.id} />
                   {(fav || hidden) && (
                     <span className="lib-flag">{fav ? <Heart size={13} fill="currentColor" /> : <EyeOff size={13} />}</span>
                   )}

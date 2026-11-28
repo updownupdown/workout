@@ -3,7 +3,6 @@ import { THEME_BY_ID } from './themes'
 
 export type FocusMode = 'balanced' | 'strength' | 'flow' | 'calm'
 export type Intensity = 'gentle' | 'steady' | 'strong'
-export type Figure3DKind = 'ava' | 'leo'
 export type Target = 'any' | 'upper' | 'lower' | 'core' | 'spine'
 
 export interface Settings {
@@ -17,8 +16,6 @@ export interface Settings {
   /** Optional theme preset that boosts certain moves (see themes.ts). */
   theme: string | null
   chimes: boolean
-  /** Which person demonstrates the moves in the player. */
-  figure3d: Figure3DKind
   /** Seconds to get into position before each step. */
   readySecs: number
 }
@@ -32,7 +29,6 @@ export const DEFAULT_SETTINGS: Settings = {
   intensity: 'steady',
   theme: null,
   chimes: true,
-  figure3d: 'ava',
   readySecs: 7,
 }
 
@@ -68,8 +64,6 @@ export const readyOf = (s: Settings) => s.readySecs ?? 7
 /** Get-ready choices in Settings (seconds). */
 export const READY_CHOICES = [3, 5, 7, 10]
 
-/** The figure to show, tolerating settings saved before the 2D and mannequin options were removed. */
-export const figureOf = (s: Pick<Settings, 'figure3d'>): Figure3DKind => (s.figure3d === 'leo' ? 'leo' : 'ava')
 
 // ------------------------------------------------------------------ RNG
 

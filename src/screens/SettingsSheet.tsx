@@ -1,6 +1,6 @@
-import { Bell, Check, ChevronRight, Download, EyeOff, Heart, LayoutGrid, type LucideIcon } from 'lucide-react'
+import { Bell, ChevronRight, Download, EyeOff, Heart, LayoutGrid, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Figure3DKind, figureOf, Prefs, READY_CHOICES, Settings } from '../engine/generator'
+import { Prefs, READY_CHOICES, Settings } from '../engine/generator'
 import { Sheet } from '../ui/Sheet'
 import { Segmented } from '../ui/Choice'
 
@@ -14,53 +14,12 @@ interface Props {
   onClose: () => void
 }
 
-const FIGURES: { id: Figure3DKind; label: string }[] = [
-  { id: 'ava', label: 'Ava' },
-  { id: 'leo', label: 'Leo' },
-]
-
-const thumb = (id: Figure3DKind) => `${import.meta.env.BASE_URL}figures/${id}.webp`
-
-/** Start downloading a realistic figure as soon as it is picked. */
-function warm(id: Figure3DKind) {
-  void import('../figure/real/scene').then((m) => m.preloadCharacter(id)).catch(() => {})
-}
-
 export function SettingsSheet({ settings, prefs, onSettings, onPrefs, onLibrary, onInstall, onClose }: Props) {
   const set = (p: Partial<Settings>) => onSettings({ ...settings, ...p })
-  const figure = figureOf(settings)
 
   return (
     <Sheet title="Settings" onClose={onClose} className="sheet-lg">
       <div className="settings-v2">
-        <Section title="Figure">
-          <p className="set-note">Who demonstrates each move in the player.</p>
-          <div className="figure-cards" role="radiogroup" aria-label="Figure">
-            {FIGURES.map((f) => {
-              const on = figure === f.id
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  className={`figure-card ${on ? 'on' : ''}`}
-                  onClick={() => {
-                    set({ figure3d: f.id })
-                    warm(f.id)
-                  }}
-                >
-                  <img src={thumb(f.id)} alt="" loading="lazy" width={240} height={320} />
-                  <span className="figure-name">
-                    {on && <Check size={15} strokeWidth={2.6} />}
-                    {f.label}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </Section>
-
         <Section title="Session">
           <Row icon={Bell} title="Chimes" sub="Count-in ticks and transitions">
             <button className={`switch-btn`} role="switch" aria-checked={settings.chimes} aria-label="Chimes" onClick={() => set({ chimes: !settings.chimes })}>

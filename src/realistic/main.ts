@@ -1,5 +1,6 @@
 import { MOVE_BY_ID, CAT_META, MOVES, type Move } from '../data/moves'
 import { CHARACTERS, RealScene, type Character } from '../figure/real/scene'
+import * as THREE from 'three'
 import './realistic.css'
 
 
@@ -143,3 +144,4 @@ setChar(charKey)
 setMove(move)
 ;(window as unknown as { __real: RealScene }).__real = real
 ;(window as unknown as { __moves: typeof MOVE_BY_ID }).__moves = MOVE_BY_ID
+;(window as unknown as { __THREE: typeof THREE }).__THREE = THREE

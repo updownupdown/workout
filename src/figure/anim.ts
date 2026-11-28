@@ -17,6 +17,8 @@ import {
 } from './skeleton'
 
 export interface Anim {
+  /** Jumps (3D): the body leaves the floor over these stretches of the cycle (0..1), peaking at h cm. */
+  hop?: Hop[]
   /** The move this animation belongs to (for per-body baked poses). */
   id?: string
   view: View
@@ -46,6 +48,12 @@ export interface Anim {
 }
 
 /** A hand kept at a set distance (cm) from a bone, e.g. resting on a knee. */
+export interface Hop {
+  from: number
+  to: number
+  h: number
+}
+
 export interface Reach {
   hand: 'L' | 'R'
   /** Another bone to bring to `to` instead of the hand (feet sole to sole). */

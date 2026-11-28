@@ -1,11 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useReducer, useRef } from 'react'
 import { Pause, Play, SkipBack, SkipForward, Volume2, VolumeX, X, ArrowLeftRight, Repeat } from 'lucide-react'
-import { breathCycleSecs, Figure3DKind, readyOf, Session } from '../engine/generator'
+import { breathCycleSecs, readyOf, Session } from '../engine/generator'
 import { CAT_ICON } from '../ui/icons'
-import { Figure } from '../figure/Figure'
+import { Cover } from '../figure/Cover'
 import { BreathPhase, CAT_META } from '../data/moves'
 import { chime, keepAwake, unlockAudio } from '../engine/cues'
-import { workOf } from '../data/muscles'
 
 const FigureReal = lazy(() => import('../figure/FigureReal'))
 import { fmtClock, stepLabel } from './format'
@@ -14,7 +13,6 @@ interface Props {
   session: Session
   sound: boolean
   onSound: (v: boolean) => void
-  figure: Figure3DKind
   onExit: () => void
   onDone: () => void
 }
@@ -53,7 +51,7 @@ export function breathAt(pattern: BreathPhase[], t: number) {
 
 const PHASE_WORD = { in: 'Breathe in', hold: 'Hold', out: 'Breathe out' }
 
-export function Player({ session, sound, onSound, figure, onExit, onDone }: Props) {
+export function Player({ session, sound, onSound, onExit, onDone }: Props) {
   const steps = session.steps
   const TRANSITION = readyOf(session.settings)
   const clock = useRef<Clock>({ i: 0, phase: 'ready', t: 0, paused: false, fired: new Set() })
@@ -247,19 +245,7 @@ export function Player({ session, sound, onSound, figure, onExit, onDone }: Prop
         )}
         {(() => {
           const tempo = m.kind === 'breath' ? 2 : m.tempo
-          const flat = (
-            <Figure
-              anim={m.anim}
-              t={figT}
-              tempo={tempo}
-              flip={st.side === 'left'}
-              accent={meta.color}
-              ghost={c.phase === 'ready'}
-              work={workOf(m)}
-              className="stage-fig pulse"
-              title={m.name}
-            />
-          )
+          const flat = <Cover id={m.id} flip={st.side === 'left'} eager className="stage-fig stage-cover" />
           return (
             <Suspense fallback={flat}>
               <FigureReal
@@ -267,7 +253,6 @@ export function Player({ session, sound, onSound, figure, onExit, onDone }: Prop
                 t={figT}
                 tempo={tempo}
                 flip={st.side === 'left'}
-                character={figure}
                 className="stage-fig stage-3d"
                 fallback={flat}
               />
@@ -354,7 +339,7 @@ export function Player({ session, sound, onSound, figure, onExit, onDone }: Prop
         {next && (
           <div className="up-next" style={{ ['--c' as string]: CAT_META[next.move.cat].color }}>
             <span className="thumb">
-              <Figure anim={next.move.anim} t={99} tempo={next.move.tempo} accent={CAT_META[next.move.cat].color} floor={false} flip={next.side === 'left'} />
+              <Cover id={next.move.id} flip={next.side === 'left'} />
             </span>
             <span className="up-next-text">
               <small>Up next</small>

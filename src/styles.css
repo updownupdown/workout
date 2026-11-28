@@ -105,22 +105,12 @@ h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
 
 /* ============================================================ figure */
-.figure { width: 100%; height: 100%; overflow: visible; }
-.figure line { stroke: var(--skin); }
-.figure .fig-fill { fill: var(--skin); stroke: none; }
-.figure .fig-far line { stroke: color-mix(in srgb, var(--accent) 42%, #343844); }
-.figure .fig-near line { stroke: var(--accent); }
-.figure .fig-prop line { stroke: #c9d2dd; }
-.figure .fig-floor { stroke: rgba(255, 255, 255, 0.1); stroke-width: 1; }
-.figure .fig-ghost { opacity: 0.15; }
-.figure .fig-ghost .fig-fill { fill: var(--accent); }
-.figure .fig-ghost line { stroke: var(--accent) !important; }
-.figure .fig-band line { stroke: #e8f26a; stroke-width: 3; stroke-linecap: round; opacity: 0.95; }
-.figure .fig-glow { filter: blur(5px); opacity: 0.55; }
-.figure .fig-glow line { stroke: var(--accent); }
-.figure .fig-glow circle { fill: var(--accent); }
-.figure.pulse .fig-glow { animation: glow 2.4s ease-in-out infinite; }
-@keyframes glow { 50% { opacity: 0.2; } }
+.cover { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.cover.flip { transform: scaleX(-1); }
+.stage .stage-cover { position: absolute; inset: 0; }
+.move-stage, .done-stage { position: relative; }
+.move-stage .figure-real, .done-stage .figure-real { position: absolute; inset: 0; width: 100%; height: 100%; }
+.figure-real.no-orbit { touch-action: pan-y; }
 .stage .figure-real { position: absolute; inset: 0; width: 100%; height: 100%; }
 .figure-real { touch-action: none; }
 
@@ -254,7 +244,7 @@ h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 }
 .tl-main { flex: 1; display: flex; align-items: center; gap: 12px; text-align: left; min-width: 0; }
 .thumb {
-  width: 64px; height: 56px; flex: none; border-radius: 13px; padding: 6px; display: block;
+  width: 64px; height: 56px; flex: none; border-radius: 13px; padding: 2px; display: block; overflow: hidden;
   background: radial-gradient(80% 80% at 50% 100%, color-mix(in srgb, var(--c) 18%, transparent), transparent 75%), var(--bg);
 }
 .tl-text { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -320,7 +310,6 @@ h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
     linear-gradient(180deg, #11131a, #171a22);
   transition: background 0.6s;
 }
-.stage .figure { position: absolute; left: 6%; bottom: 9%; width: 88%; height: 80%; }
 .ready {
   /* the figure previews the move underneath; the veil says it hasn't started */
   position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px;
@@ -423,7 +412,7 @@ h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .lib-card small { display: flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 13px; padding: 0 4px; }
 .lib-card.is-hidden { opacity: 0.45; }
 .lib-fig {
-  position: relative; display: block; height: 104px; border-radius: 13px; padding: 12px;
+  position: relative; display: block; height: 112px; border-radius: 13px; padding: 4px; overflow: hidden;
   background: radial-gradient(80% 80% at 50% 100%, color-mix(in srgb, var(--c) 16%, transparent), transparent 75%), var(--bg);
 }
 .lib-flag { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); color: #ff6f8f; }
@@ -441,7 +430,7 @@ h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 /* ============================================================ dev pose sheet */
 .pose-sheet { padding: 8px; }
 .pose-row { display: flex; gap: 6px; align-items: center; border-bottom: 1px solid #222; }
-.pose-row .figure { width: 150px; height: 120px; background: #161a20; }
+.pose-row .cover { width: 180px; height: 120px; background: #161a20; }
 .pose-name { width: 120px; font-size: 12px; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -463,21 +452,7 @@ h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .set-block { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
 .set-label { font-weight: 500; }
 .switch-btn { padding: 0; background: none; border: 0; }
-.figure-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 360px; }
 .set-note { margin: 0 0 10px; color: var(--ink-2); font-size: 14px; }
-.figure-card {
-  position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden;
-  border-radius: 18px; background: radial-gradient(90% 60% at 50% 95%, rgba(255, 255, 255, 0.08), transparent 70%), #12141b;
-  border: 2px solid var(--line-2); transition: border-color 0.18s, transform 0.12s;
-}
-.figure-card:active { transform: scale(0.97); }
-.figure-card img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; }
-.figure-name {
-  display: flex; align-items: center; justify-content: center; gap: 5px; padding: 9px 4px 10px;
-  font-size: 15px; font-weight: 500; color: var(--ink-2); background: var(--surface);
-}
-.figure-card.on { border-color: var(--ink); }
-.figure-card.on .figure-name { background: var(--ink); color: #121318; }
 @media (min-width: 700px) {
   .sheet-backdrop:has(.sheet-lg) { align-items: center; }
   .sheet.sheet-lg { border-radius: 28px; border-bottom: 1px solid var(--line); }
