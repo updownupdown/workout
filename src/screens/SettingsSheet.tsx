@@ -1,4 +1,4 @@
-import { Bell, Cable, ChevronRight, Download, Dumbbell, EyeOff, Heart, LayoutGrid, type LucideIcon } from 'lucide-react'
+import { Bell, Cable, ChevronRight, Download, Dumbbell, EyeOff, Heart, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Prefs, READY_CHOICES, Settings } from '../engine/generator'
 import { Sheet } from '../ui/Sheet'
@@ -9,12 +9,11 @@ interface Props {
   prefs: Prefs
   onSettings: (s: Settings) => void
   onPrefs: (p: Prefs) => void
-  onLibrary: () => void
   onInstall: (() => void) | null
   onClose: () => void
 }
 
-export function SettingsSheet({ settings, prefs, onSettings, onPrefs, onLibrary, onInstall, onClose }: Props) {
+export function SettingsSheet({ settings, prefs, onSettings, onPrefs, onInstall, onClose }: Props) {
   const set = (p: Partial<Settings>) => onSettings({ ...settings, ...p })
 
   return (
@@ -70,10 +69,6 @@ export function SettingsSheet({ settings, prefs, onSettings, onPrefs, onLibrary,
               <button className="text-btn" onClick={() => onPrefs({ ...prefs, hidden: [] })}>Restore</button>
             )}
           </Row>
-          <button className="set-row link" onClick={() => { onClose(); onLibrary() }}>
-            <RowBody icon={LayoutGrid} title="Move library" sub="Browse, favourite or hide moves" />
-            <ChevronRight size={18} className="muted" />
-          </button>
         </Section>
 
         {onInstall && (
