@@ -18,6 +18,8 @@ export interface Settings {
   chimes: boolean
   /** Seconds to get into position before each step. */
   readySecs: number
+  /** Equipment the user owns: new sessions start with these on (Settings). */
+  gear: { dumbbells: boolean; band: boolean }
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -30,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: null,
   chimes: true,
   readySecs: 7,
+  gear: { dumbbells: false, band: false },
 }
 
 /** Per-device move preferences. */

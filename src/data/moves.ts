@@ -559,5 +559,5 @@ export const CAT_META: Record<Category, { label: string; color: string }> = {
   yoga: { label: 'Yoga', color: '#b69cff' },
   stretch: { label: 'Stretch', color: '#5fd8c0' },
   breath: { label: 'Breath', color: '#78c6ff' },
-  rest: { label: 'Rest', color: '#3cc9b5' },
+  rest: { label: 'Rest', color: '#a6d67c' },
 }

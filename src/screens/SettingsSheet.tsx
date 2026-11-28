@@ -1,8 +1,8 @@
-import { Bell, ChevronRight, Download, EyeOff, Heart, LayoutGrid, type LucideIcon } from 'lucide-react'
+import { Bell, Cable, ChevronRight, Download, Dumbbell, EyeOff, Heart, LayoutGrid, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Prefs, READY_CHOICES, Settings } from '../engine/generator'
 import { Sheet } from '../ui/Sheet'
-import { Segmented } from '../ui/Choice'
+import { Checks, Segmented } from '../ui/Choice'
 
 interface Props {
   settings: Settings
@@ -33,6 +33,24 @@ export function SettingsSheet({ settings, prefs, onSettings, onPrefs, onLibrary,
               options={READY_CHOICES.map((s) => ({ id: s, label: `${s} s` }))}
               value={settings.readySecs}
               onPick={(s) => set({ readySecs: s })}
+            />
+          </div>
+        </Section>
+
+        <Section title="Equipment">
+          <div className="set-block first">
+            <span className="set-label">Equipment I have</span>
+            <Checks
+              label="Default equipment"
+              options={[
+                { id: 'dumbbells' as const, label: 'Dumbbells', icon: Dumbbell },
+                { id: 'band' as const, label: 'Elastic band', icon: Cable },
+              ]}
+              isOn={(e) => settings.gear[e]}
+              onToggle={(e) => {
+                const on = !settings.gear[e]
+                set({ gear: { ...settings.gear, [e]: on }, [e]: on })
+              }}
             />
           </div>
         </Section>

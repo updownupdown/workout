@@ -1,62 +1,41 @@
 import { useEffect, useState } from 'react'
-import {
-  Cable, ChevronRight, Clock, Dumbbell, Flame, Flower2, Footprints, Gauge,
-  LayoutGrid, Leaf, Monitor, Moon, PersonStanding, RotateCcw, Scale, Settings2, Shield, Sparkles, Sunrise, Target as TargetIcon,
-  Waves, X, type LucideIcon,
-} from 'lucide-react'
-import { FocusMode, Intensity, Prefs, Settings, Target } from '../engine/generator'
-import { THEMES, THEME_BY_ID } from '../engine/themes'
+import { ArrowRight, Bookmark, ChevronRight, RotateCcw, Scale, Settings2, SlidersHorizontal, Sparkles, Trash2, Waves } from 'lucide-react'
+import { Prefs, Settings } from '../engine/generator'
+import { PRESETS, Preset } from '../engine/presets'
+import { MOVES } from '../data/moves'
 import { SettingsSheet } from './SettingsSheet'
+import { THEME_ICONS } from './Build'
 import { Logo } from '../ui/Logo'
-import { Field } from '../ui/Pills'
-import { Checks, LevelBars, Segmented, Tiles } from '../ui/Choice'
-import { ago, Recent } from '../recent'
+import { Cover } from '../figure/Cover'
+import { ago, Recent, Saved } from '../recent'
 import { fmtDur } from './format'
 
 interface Props {
   settings: Settings
   prefs: Prefs
   recents: Recent[]
+  saved: Saved[]
   onSettings: (s: Settings) => void
   onPrefs: (p: Prefs) => void
-  onBuild: () => void
-  onOpenRecent: (code: string) => void
+  onCustom: () => void
+  onPreset: (p: Preset) => void
+  onOpenCode: (code: string) => void
   onClearRecents: () => void
+  onRemoveSaved: (code: string) => void
   onLibrary: () => void
-}
-
-const MINUTES = [10, 15, 20, 30, 45]
-const FOCI: { id: FocusMode; label: string; icon: LucideIcon }[] = [
-  { id: 'balanced', label: 'Balanced', icon: Scale },
-  { id: 'strength', label: 'Strength', icon: Dumbbell },
-  { id: 'flow', label: 'Flow', icon: Waves },
-  { id: 'calm', label: 'Calm', icon: Leaf },
-]
-const TARGETS: { id: Target; label: string; name: string }[] = [
-  { id: 'any', label: 'Whole', name: 'Whole body' },
-  { id: 'upper', label: 'Upper', name: 'Upper body' },
-  { id: 'lower', label: 'Lower', name: 'Lower body' },
-  { id: 'core', label: 'Core', name: 'Core' },
-  { id: 'spine', label: 'Back', name: 'Back' },
-]
-const INTENSITIES: { id: Intensity; label: string; icon: () => React.ReactNode }[] = [
-  { id: 'gentle', label: 'Gentle', icon: () => <LevelBars level={0} /> },
-  { id: 'steady', label: 'Steady', icon: () => <LevelBars level={1} /> },
-  { id: 'strong', label: 'Strong', icon: () => <LevelBars level={2} /> },
-]
-const THEME_ICONS: Record<string, LucideIcon> = {
-  hips: Flower2, back: Shield, 'post-run': Footprints, wake: Sunrise, desk: Monitor,
-  core: Flame, strength: Dumbbell, band: Cable, wind: Moon,
 }
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>
 }
 
-export function Home({ settings, prefs, recents, onSettings, onPrefs, onBuild, onOpenRecent, onClearRecents, onLibrary }: Props) {
+const PRESET_ICON = { balanced: Scale, flow: Waves }
+const LIB_PEEK = ['warrior-2', 'goblet-squat', 'side-plank', 'down-dog']
+
+export function Home(p: Props) {
+  const { settings, prefs, recents, saved } = p
   const [install, setInstall] = useState<BeforeInstallPromptEvent | null>(null)
   const [showSettings, setShowSettings] = useState(false)
-  const set = (p: Partial<Settings>) => onSettings({ ...settings, ...p })
 
   useEffect(() => {
     const onPrompt = (e: Event) => {
@@ -67,131 +46,110 @@ export function Home({ settings, prefs, recents, onSettings, onPrefs, onBuild, o
     return () => window.removeEventListener('beforeinstallprompt', onPrompt)
   }, [])
 
-  const pickTheme = (id: string) => {
-    if (id === '' || settings.theme === id) return set({ theme: null })
-    set({ ...THEME_BY_ID[id].set, theme: id })
-  }
+  const peek = LIB_PEEK.filter((id) => MOVES.some((m) => m.id === id))
 
   return (
-    <main className="screen home">
+    <main className="screen home home-v2">
       <header className="topbar">
         <Logo />
-        <div className="topbar-actions">
-          <button className="icon-btn" onClick={onLibrary} aria-label="Move library">
-            <LayoutGrid size={20} />
-          </button>
-          <button className="icon-btn" onClick={() => setShowSettings(true)} aria-label="Settings">
-            <Settings2 size={20} />
-          </button>
-        </div>
+        <button className="icon-btn" onClick={() => setShowSettings(true)} aria-label="Settings">
+          <Settings2 size={20} />
+        </button>
       </header>
 
-      <div className="build">
-        <Field
-          label="Theme"
-          icon={Sparkles}
-          aside={
-            settings.theme && (
-              <button className="clear-btn" onClick={() => set({ theme: null })}>
-                <X size={14} />
-                Clear
-              </button>
-            )
-          }
-        >
-          <Tiles
-            label="Theme"
-            options={THEMES.map((t) => ({ id: t.id, label: t.label, icon: THEME_ICONS[t.id] ?? Sparkles }))}
-            value={settings.theme ?? null}
-            onPick={pickTheme}
-          />
-        </Field>
-
-        <Field label="Duration" icon={Clock}>
-          <Segmented
-            label="Duration"
-            className="duration"
-            options={MINUTES.map((m) => ({
-              id: m,
-              name: `${m} minutes`,
-              label: (
-                <>
-                  <span className="seg-num">{m}</span>
-                  <span className="seg-unit">min</span>
-                </>
-              ),
-            }))}
-            value={settings.minutes}
-            onPick={(m) => set({ minutes: m })}
-          />
-        </Field>
-
-        <Field label="Focus" icon={TargetIcon}>
-          <Segmented label="Focus" stacked options={FOCI} value={settings.focus} onPick={(f) => set({ focus: f })} />
-        </Field>
-
-        <Field label="Target" icon={PersonStanding}>
-          <Segmented label="Target" options={TARGETS} value={settings.target ?? 'any'} onPick={(t) => set({ target: t })} />
-        </Field>
-
-        <Field label="Intensity" icon={Gauge}>
-          <Segmented
-            label="Intensity"
-            stacked
-            options={INTENSITIES}
-            value={settings.intensity}
-            onPick={(i) => set({ intensity: i })}
-          />
-        </Field>
-
-        <Field label="Equipment" icon={Dumbbell}>
-          <Checks
-            label="Equipment"
-            options={[
-              { id: 'dumbbells' as const, label: 'Dumbbells', icon: Dumbbell },
-              { id: 'band' as const, label: 'Elastic band', icon: Cable },
-            ]}
-            isOn={(e) => settings[e]}
-            onToggle={(e) => set({ [e]: !settings[e] })}
-          />
-        </Field>
-      </div>
-
       {recents.length > 0 && (
-        <section className="recents">
-          <div className="field-label">
-            <span>Recent</span>
-            <button className="text-btn" onClick={onClearRecents}>Clear</button>
+        <section className="home-sec">
+          <div className="sec-head">
+            <h2>Recent</h2>
+            <button className="text-btn" onClick={p.onClearRecents}>Clear</button>
           </div>
-          {recents.slice(0, 4).map((r) => (
-            <button key={r.code} className="recent-row" onClick={() => onOpenRecent(r.code)}>
-              <RotateCcw size={17} className="muted" />
-              <span className="row-text">
-                <strong>{r.label}</strong>
-                <small>
-                  {fmtDur(r.secs)} · {ago(r.at)}
-                </small>
-              </span>
-              <ChevronRight size={18} className="muted" />
-            </button>
-          ))}
+          <div className="row-list">
+            {recents.slice(0, 3).map((r) => (
+              <button key={r.code} className="recent-row" onClick={() => p.onOpenCode(r.code)}>
+                <span className="row-icon"><RotateCcw size={17} /></span>
+                <span className="row-text">
+                  <strong>{r.label}</strong>
+                  <small>{fmtDur(r.secs)} · {ago(r.at)}</small>
+                </span>
+                <ChevronRight size={18} className="muted" />
+              </button>
+            ))}
+          </div>
         </section>
       )}
 
-      <div className="dock">
-        <button className="cta" onClick={onBuild}>
-          <Sparkles size={18} />
-          Build my session
+      {saved.length > 0 && (
+        <section className="home-sec">
+          <div className="sec-head">
+            <h2>Saved</h2>
+          </div>
+          <div className="row-list">
+            {saved.map((s) => (
+              <div key={s.code} className="recent-row saved-row">
+                <button className="saved-main" onClick={() => p.onOpenCode(s.code)}>
+                  <span className="row-icon saved"><Bookmark size={17} fill="currentColor" /></span>
+                  <span className="row-text">
+                    <strong>{s.name}</strong>
+                    <small>{fmtDur(s.secs)} · {s.moves} moves</small>
+                  </span>
+                </button>
+                <button className="icon-btn ghost small" aria-label={`Remove ${s.name}`} onClick={() => p.onRemoveSaved(s.code)}>
+                  <Trash2 size={17} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section className="home-sec">
+        <div className="sec-head">
+          <h2>Build session</h2>
+        </div>
+        <div className="presets" role="list" aria-label="Quick start">
+          {PRESETS.map((pr) => {
+            const Icon = (pr.theme && THEME_ICONS[pr.theme]) || PRESET_ICON[pr.id as keyof typeof PRESET_ICON] || Sparkles
+            return (
+              <button key={pr.id} role="listitem" className="preset" onClick={() => p.onPreset(pr)}>
+                <span className="preset-icon"><Icon size={20} /></span>
+                <strong>{pr.label}</strong>
+                <small>{pr.minutes} min</small>
+              </button>
+            )
+          })}
+        </div>
+        <button className="cta" onClick={p.onCustom}>
+          <SlidersHorizontal size={18} />
+          Build custom session
+          <ArrowRight size={20} className="cta-arrow" />
         </button>
-      </div>
+      </section>
+
+      <section className="home-sec">
+        <div className="sec-head">
+          <h2>Move library</h2>
+        </div>
+        <button className="lib-entry" onClick={p.onLibrary}>
+          <span className="lib-peek" aria-hidden>
+            {peek.map((id) => (
+              <span key={id}><Cover id={id} /></span>
+            ))}
+          </span>
+          <span className="row-text">
+            <strong>Browse {MOVES.length} moves</strong>
+            <small>{prefs.fav.length ? `${prefs.fav.length} favourites` : 'Preview, favourite or hide moves'}</small>
+          </span>
+          <ChevronRight size={18} className="muted" />
+        </button>
+      </section>
 
       {showSettings && (
         <SettingsSheet
           settings={settings}
           prefs={prefs}
-          onSettings={onSettings}
-          onPrefs={onPrefs}
-          onLibrary={onLibrary}
+          onSettings={p.onSettings}
+          onPrefs={p.onPrefs}
+          onLibrary={p.onLibrary}
           onInstall={
             install
               ? async () => {

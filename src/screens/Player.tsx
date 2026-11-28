@@ -202,9 +202,12 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
   const elapsedBefore = steps.slice(0, c.i).reduce((s, x) => s + x.secs + TRANSITION, 0)
   const done = elapsedBefore + (c.phase === 'work' ? TRANSITION + c.t : c.t)
   const remaining = session.totalSecs - done
-  const cueIdx = c.phase === 'work' ? Math.floor(c.t / 7) % m.cues.length : 0
   const rep = m.kind === 'reps' && st.reps ? Math.min(st.reps, Math.floor((c.phase === 'work' ? c.t : 0) / m.tempo) + 1) : 0
-  const progress = c.phase === 'ready' ? c.t / TRANSITION : c.t / st.secs
+  const readyLeft = Math.max(1, Math.ceil(TRANSITION - c.t))
+  // Work progress: one segment per rep or breath (up to 20), else one bar.
+  const workP = c.phase === 'work' ? Math.min(1, c.t / st.secs) : 0
+  const count = m.kind === 'reps' ? st.reps ?? 1 : m.kind === 'breath' ? Math.round(st.secs / breathCycleSecs(m)) : 1
+  const segs = count > 1 && count <= 20 ? count : 1
 
   return (
     <main
@@ -260,12 +263,32 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
           )
         })()}
         {c.phase === 'ready' && (
-          <div className="ready" aria-live="polite">
-            <span>Get ready</span>
-            <b key={Math.ceil(TRANSITION - c.t)}>{Math.max(1, Math.ceil(TRANSITION - c.t))}</b>
-            <small>{st.side ? `${m.name}, ${st.side} side` : m.name}</small>
+          <div className="ready" aria-live="polite" aria-label={`Starting in ${readyLeft}`}>
+            <div className="ready-corner">
+              <b>{readyLeft}</b>
+              <span className="ready-bar">
+                <i style={{ transform: `scaleX(${Math.max(0, 1 - c.t / TRANSITION)})` }} />
+              </span>
+            </div>
           </div>
         )}
+        <div className="stage-tags">
+          <span className="chip stage-chip" style={{ ['--c' as string]: meta.color }}>
+            <CatIcon size={13} strokeWidth={2.4} /> {meta.label}
+          </span>
+          <span className="stage-tags-right">
+            {st.round && (
+              <span className="chip neutral stage-chip">
+                <Repeat size={12} /> Round {st.round}
+              </span>
+            )}
+            {st.side && (
+              <span className="chip neutral stage-chip">
+                <ArrowLeftRight size={12} /> {st.side === 'right' ? 'Right side' : 'Left side'}
+              </span>
+            )}
+          </span>
+        </div>
         {c.paused && (
           <div className="paused-badge">
             <span>
@@ -277,50 +300,33 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
       </section>
 
       <section className="info">
-        <div className="info-head">
-          <span className="chip">
-            <CatIcon size={13} strokeWidth={2.4} /> {meta.label}
-          </span>
-          {st.side && (
-            <span className="chip neutral">
-              <ArrowLeftRight size={12} /> {st.side === 'right' ? 'Right side' : 'Left side'}
-            </span>
-          )}
-          {st.round && (
-            <span className="chip neutral">
-              <Repeat size={12} /> Round {st.round}
-            </span>
-          )}
-        </div>
         <h1 className="move-name">{m.name}</h1>
-        <p className="cue" key={cueIdx + c.phase}>
-          {breath ? `${PHASE_WORD[breath.phase.kind]} · ${Math.ceil(breath.remaining)}` : m.cues[cueIdx]}
-        </p>
+        {breath && (
+          <p className="cue" key={breath.phase.kind + breath.index}>
+            {PHASE_WORD[breath.phase.kind]} · {Math.ceil(breath.remaining)}
+          </p>
+        )}
 
-        <div className="meter">
-          <Ring p={progress} />
+        <div className={`meter ${c.phase === 'ready' ? 'upcoming' : ''}`} aria-live="off">
           <div className="meter-val">
-            {c.phase === 'ready' ? (
+            {m.kind === 'reps' ? (
               <>
-                <b>{stepLabel(st)}</b>
-                <small>coming up</small>
-              </>
-            ) : m.kind === 'reps' ? (
-              <>
-                <b>{rep}</b>
-                <small>of {st.reps}</small>
-              </>
-            ) : m.kind === 'breath' ? (
-              <>
-                <b>{(breath?.cycle ?? 0) + 1}</b>
-                <small>of {Math.round(st.secs / breathCycleSecs(m))} breaths</small>
+                <b>{Math.max(1, rep)}</b>
+                <small>/ {st.reps} reps</small>
               </>
             ) : (
               <>
                 <b>{fmtClock(workLeft)}</b>
-                <small>hold</small>
+                <small>{m.kind === 'breath' ? `${Math.round(st.secs / breathCycleSecs(m))} breaths` : 'hold'}</small>
               </>
             )}
+          </div>
+          <div className="bar">
+            {Array.from({ length: segs }, (_, k) => (
+              <span key={k}>
+                <i style={{ transform: `scaleX(${Math.min(1, Math.max(0, workP * segs - k))})` }} />
+              </span>
+            ))}
           </div>
         </div>
 
@@ -353,23 +359,5 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
         )}
       </section>
     </main>
-  )
-}
-
-function Ring({ p }: { p: number }) {
-  const r = 46
-  const C = 2 * Math.PI * r
-  return (
-    <svg className="ring" viewBox="0 0 100 100" aria-hidden>
-      <circle cx="50" cy="50" r={r} className="ring-bg" />
-      <circle
-        cx="50"
-        cy="50"
-        r={r}
-        className="ring-fg"
-        strokeDasharray={C}
-        strokeDashoffset={C * (1 - Math.min(1, Math.max(0, p)))}
-      />
-    </svg>
   )
 }
