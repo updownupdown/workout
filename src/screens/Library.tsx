@@ -5,6 +5,8 @@ import { Cover } from '../figure/Cover'
 import { Prefs } from '../engine/generator'
 import { Pills } from '../ui/Pills'
 import { MoveSheet } from '../ui/MoveSheet'
+import { CatTag } from '../ui/CatTag'
+import { CAT_ICON } from '../ui/icons'
 
 const ORDER: Category[] = ['breath', 'warmup', 'strength', 'core', 'pilates', 'yoga', 'stretch', 'rest']
 type Filter = Category | 'all' | 'fav' | 'dumbbells' | 'band'
@@ -51,7 +53,7 @@ export function Library({ prefs, onPrefs, onBack }: { prefs: Prefs; onPrefs: (p:
         options={[
           { id: 'all' as Filter, label: `All ${MOVES.length}` },
           { id: 'fav' as Filter, label: 'Favourites', icon: Heart },
-          ...ORDER.map((c) => ({ id: c as Filter, label: CAT_META[c].label, dot: CAT_META[c].color })),
+          ...ORDER.map((c) => ({ id: c as Filter, label: CAT_META[c].label, icon: CAT_ICON[c], color: CAT_META[c].color })),
           { id: 'dumbbells' as Filter, label: 'Dumbbells' },
           { id: 'band' as Filter, label: 'Elastic band' },
         ]}
@@ -81,8 +83,7 @@ export function Library({ prefs, onPrefs, onBack }: { prefs: Prefs; onPrefs: (p:
                 </span>
                 <strong>{m.name}</strong>
                 <small>
-                  <span className="dot" /> {CAT_META[m.cat].label}
-                  {m.equipment === 'dumbbells' ? ' · dumbbells' : m.equipment === 'band' ? ' · band' : ''}
+                  <CatTag cat={m.cat} size={13} extra={m.equipment === 'dumbbells' ? 'Dumbbells' : m.equipment === 'band' ? 'Band' : undefined} />
                 </small>
               </button>
             )

@@ -4,7 +4,7 @@ import { lazy, Suspense } from 'react'
 import { Cover } from '../figure/Cover'
 import { Prefs } from '../engine/generator'
 import { toggleIn } from '../store'
-import { CAT_ICON } from './icons'
+import { CatTag } from './CatTag'
 import { MUSCLE_LABEL, workOf } from '../data/muscles'
 import { Sheet } from './Sheet'
 
@@ -35,7 +35,6 @@ interface Props {
 
 export function MoveSheet({ move, prefs, onPrefs, onClose, onSwap }: Props) {
   const meta = CAT_META[move.cat]
-  const Icon = CAT_ICON[move.cat]
   const fav = prefs.fav.includes(move.id)
   const hidden = prefs.hidden.includes(move.id)
   return (
@@ -53,9 +52,7 @@ export function MoveSheet({ move, prefs, onPrefs, onClose, onSwap }: Props) {
           </Suspense>
         </div>
         <div className="move-title">
-          <span className="chip">
-            <Icon size={14} strokeWidth={2.2} /> {meta.label}
-          </span>
+          <CatTag cat={move.cat} size={16} />
           <h2>{move.name}</h2>
           <p className="muted">
             {[amount(move), move.sided ? 'each side' : null, POSITION_LABEL[move.position], move.equipment === 'dumbbells' ? 'Dumbbells' : move.equipment === 'band' ? 'Elastic band' : null]
@@ -82,7 +79,7 @@ export function MoveSheet({ move, prefs, onPrefs, onClose, onSwap }: Props) {
             aria-pressed={fav}
             onClick={() => onPrefs({ ...prefs, fav: toggleIn(prefs.fav, move.id, !fav), hidden: toggleIn(prefs.hidden, move.id, false) })}
           >
-            <Heart size={18} fill={fav ? 'currentColor' : 'none'} /> {fav ? 'Favourite' : 'Favourite'}
+            <Heart size={18} fill={fav ? 'currentColor' : 'none'} /> Favourite
           </button>
           <button
             className={`pill-btn ${hidden ? 'active warn' : ''}`}

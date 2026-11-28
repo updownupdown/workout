@@ -4,8 +4,8 @@ export interface PillOption<T> {
   id: T
   label: string
   icon?: LucideIcon
-  /** Optional category colour shown as a small dot. */
-  dot?: string
+  /** Optional category colour for the icon. */
+  color?: string
 }
 
 interface Props<T> {
@@ -32,8 +32,7 @@ export function Pills<T extends string | number>({ label, options, isOn, onPick,
             className={`pill ${on ? 'on' : ''}`}
             onClick={() => onPick(o.id)}
           >
-            {o.dot && <span className="pill-dot" style={{ background: o.dot }} />}
-            {o.icon && <o.icon size={15} strokeWidth={2.2} />}
+            {o.icon && <o.icon size={15} strokeWidth={2.2} style={o.color && !on ? { color: o.color } : undefined} />}
             {o.label}
           </button>
         )

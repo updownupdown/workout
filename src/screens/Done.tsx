@@ -1,11 +1,12 @@
 import { lazy, Suspense, useState } from 'react'
-import { Clock, Home as HomeIcon, Layers, RotateCcw, Share2, Sparkles } from 'lucide-react'
+import { Bookmark, Clock, Home as HomeIcon, Layers, RotateCcw, Share2, Sparkles } from 'lucide-react'
 import { encodeSession, Session } from '../engine/generator'
 import { shareSession } from '../recent'
 import { Cover } from '../figure/Cover'
 import { CAT_META, MOVE_BY_ID } from '../data/moves'
 import { CAT_ICON } from '../ui/icons'
 import { fmtDur } from './format'
+import { SaveSheet } from '../ui/SaveSheet'
 
 const FigureReal = lazy(() => import('../figure/FigureReal'))
 
@@ -15,9 +16,13 @@ interface Props {
   onAgain: () => void
   onNew: () => void
   onHome: () => void
+  savedName: string | null
+  onSave: (name: string) => void
+  onUnsave: () => void
 }
 
-export function Done({ session, title, onAgain, onNew, onHome }: Props) {
+export function Done({ session, title, onAgain, onNew, onHome, savedName, onSave, onUnsave }: Props) {
+  const [saving, setSaving] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const ids = [...new Set(session.steps.map((s) => s.move.id))]
   const cats = [...new Set(session.steps.map((s) => s.move.cat))]
@@ -61,6 +66,9 @@ export function Done({ session, title, onAgain, onNew, onHome }: Props) {
           <Sparkles size={19} /> New session
         </button>
         <div className="btn-pair">
+          <button className={`ghost-btn ${savedName ? 'is-saved' : ''}`} onClick={() => (savedName ? onUnsave() : setSaving(true))} aria-pressed={!!savedName}>
+            <Bookmark size={17} fill={savedName ? 'currentColor' : 'none'} /> {savedName ? 'Saved' : 'Save'}
+          </button>
           <button className="ghost-btn" onClick={onAgain}>
             <RotateCcw size={17} /> Repeat
           </button>
@@ -78,6 +86,7 @@ export function Done({ session, title, onAgain, onNew, onHome }: Props) {
           </button>
         </div>
       </div>
+      {saving && <SaveSheet initial={title} onSave={onSave} onClose={() => setSaving(false)} />}
     </main>
   )
 }

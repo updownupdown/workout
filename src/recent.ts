@@ -33,6 +33,40 @@ export function useRecents() {
   return { recents: list, addRecent: add, clearRecents: clear }
 }
 
+export interface Saved {
+  id: string
+  code: string
+  name: string
+  secs: number
+  moves: number
+  at: number
+}
+
+const SAVED_KEY = 'flow.saved.v1'
+
+/** Sessions the user chose to keep, newest first. */
+export function useSaved() {
+  const [list, setList] = useState<Saved[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]') as Saved[]
+    } catch {
+      return []
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem(SAVED_KEY, JSON.stringify(list))
+    } catch {
+      /* ignore */
+    }
+  }, [list])
+  const save = (s: Omit<Saved, 'id' | 'at'>) =>
+    setList((l) => [{ ...s, id: Date.now().toString(36), at: Date.now() }, ...l.filter((x) => x.code !== s.code)])
+  const remove = (code: string) => setList((l) => l.filter((x) => x.code !== code))
+  const rename = (code: string, name: string) => setList((l) => l.map((x) => (x.code === code ? { ...x, name } : x)))
+  return { saved: list, save, remove, rename }
+}
+
 export function shareUrl(code: string) {
   return `${location.origin}${import.meta.env.BASE_URL}#s=${encodeURIComponent(code)}`
 }

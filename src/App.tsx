@@ -6,11 +6,13 @@ import { Preview } from './screens/Preview'
 import { Player } from './screens/Player'
 import { Done } from './screens/Done'
 import { Library } from './screens/Library'
+import { Build } from './screens/Build'
+import { presetSettings, Preset } from './engine/presets'
 import { setChimes } from './engine/cues'
 import { usePrefs, useSettings } from './store'
-import { useRecents } from './recent'
+import { useRecents, useSaved } from './recent'
 
-type Screen = 'home' | 'preview' | 'play' | 'done' | 'library'
+type Screen = 'home' | 'build' | 'preview' | 'play' | 'done' | 'library'
 
 const FOCUS_LABEL = { balanced: 'Balanced', strength: 'Strength', flow: 'Flow', calm: 'Calm' }
 
@@ -31,8 +33,11 @@ export function App() {
   const [settings, setSettings] = useSettings()
   const [prefs, setPrefs] = usePrefs()
   const { recents, addRecent, clearRecents } = useRecents()
+  const { saved, save, remove } = useSaved()
   const [session, setSession] = useState<Session | null>(() => fromHash(settings, prefs))
   const [screen, setScreen] = useState<Screen>(() => (session ? 'preview' : 'home'))
+  // Where Preview's back button goes: the builder or Home.
+  const [previewFrom, setPreviewFrom] = useState<'home' | 'build'>('home')
 
   useEffect(() => {
     setChimes(settings.chimes)
@@ -45,10 +50,10 @@ export function App() {
   // Android/desktop back button steps back through screens instead of leaving the app.
   useEffect(() => {
     if (screen !== 'home') history.pushState({ screen }, '')
-    const onPop = () => setScreen((s) => (s === 'play' ? 'preview' : 'home'))
+    const onPop = () => setScreen((s) => (s === 'play' ? 'preview' : s === 'preview' ? previewFrom : 'home'))
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
-  }, [screen])
+  }, [screen, previewFrom])
 
   // A shared link opened while the app is already running.
   useEffect(() => {
@@ -56,6 +61,7 @@ export function App() {
       const s = fromHash(settings, prefs)
       if (s) {
         setSession(s)
+        setPreviewFrom('home')
         setScreen('preview')
       }
     }
@@ -66,14 +72,36 @@ export function App() {
   const build = (s: Settings = settings) => {
     setSettings(s)
     setSession(generate(s, prefs))
+    setPreviewFrom('build')
     setScreen('preview')
+  }
+
+  const quickStart = (p: Preset) => {
+    setSession(generate(presetSettings(p, settings), prefs))
+    setPreviewFrom('home')
+    setScreen('preview')
+  }
+
+  const openCustom = () => {
+    setSettings({ ...settings, dumbbells: settings.gear.dumbbells, band: settings.gear.band })
+    setScreen('build')
   }
 
   const openCode = (code: string) => {
     const s = decodeSession(code, settings, prefs)
     if (!s) return
     setSession(s)
+    setPreviewFrom('home')
     setScreen('preview')
+  }
+
+  const code = session ? encodeSession(session) : ''
+  const savedEntry = saved.find((x) => x.code === code)
+  const saveProps = session && {
+    savedName: savedEntry?.name ?? null,
+    onSave: (name: string) =>
+      save({ code, name, secs: session.totalSecs, moves: new Set(session.steps.map((x) => x.move.id)).size }),
+    onUnsave: () => remove(code),
   }
 
   const start = () => {
@@ -91,8 +119,9 @@ export function App() {
         onPrefs={setPrefs}
         onChange={setSession}
         onShuffle={() => setSession(generate(session.settings, prefs))}
-        onBack={() => setScreen('home')}
+        onBack={() => setScreen(previewFrom)}
         onStart={start}
+        {...saveProps!}
       />
     )
   if (screen === 'play' && session)
@@ -111,10 +140,16 @@ export function App() {
         session={session}
         title={sessionTitle(session.settings)}
         onAgain={() => setScreen('play')}
-        onNew={() => build(session.settings)}
+        onNew={() => {
+          setSession(generate(session.settings, prefs))
+          setScreen('preview')
+        }}
         onHome={() => setScreen('home')}
+        {...saveProps!}
       />
     )
+  if (screen === 'build')
+    return <Build settings={settings} onSettings={setSettings} onBack={() => setScreen('home')} onBuild={() => build()} />
   if (screen === 'library')
     return <Library prefs={prefs} onPrefs={setPrefs} onBack={() => setScreen('home')} />
   return (
@@ -122,11 +157,14 @@ export function App() {
       settings={settings}
       prefs={prefs}
       recents={recents}
+      saved={saved}
       onSettings={setSettings}
       onPrefs={setPrefs}
-      onBuild={() => build()}
-      onOpenRecent={openCode}
+      onCustom={openCustom}
+      onPreset={quickStart}
+      onOpenCode={openCode}
       onClearRecents={clearRecents}
+      onRemoveSaved={remove}
       onLibrary={() => setScreen('library')}
     />
   )

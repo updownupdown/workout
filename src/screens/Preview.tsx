@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeftRight, ChevronLeft, Clock, Gauge, Layers, Moon, Play, RefreshCw, Repeat, Share2, Shuffle, Sunrise, Timer, Wind, Zap, Flower } from 'lucide-react'
+import { Bookmark, ArrowLeftRight, ChevronLeft, Clock, Gauge, Layers, Moon, Play, RefreshCw, Repeat, Share2, Shuffle, Sunrise, Wind, Zap, Flower } from 'lucide-react'
 import { Block, encodeSession, Prefs, readyOf, Session, Step, swapMove } from '../engine/generator'
 import { shareSession } from '../recent'
 import { Cover } from '../figure/Cover'
 import { CAT_META, Move } from '../data/moves'
 import { fmtDur, stepLabel } from './format'
 import { MoveSheet } from '../ui/MoveSheet'
+import { SaveSheet } from '../ui/SaveSheet'
+import { CatTag } from '../ui/CatTag'
 
 interface Props {
   session: Session
@@ -16,6 +18,9 @@ interface Props {
   onShuffle: () => void
   onBack: () => void
   onStart: () => void
+  savedName: string | null
+  onSave: (name: string) => void
+  onUnsave: () => void
 }
 
 const BLOCK: Record<Block, { label: string; icon: typeof Wind }> = {
@@ -45,7 +50,8 @@ function groupSteps(steps: Step[], ready: number) {
   return out
 }
 
-export function Preview({ session, prefs, title, onPrefs, onChange, onShuffle, onBack, onStart }: Props) {
+export function Preview({ session, prefs, title, onPrefs, onChange, onShuffle, onBack, onStart, savedName, onSave, onUnsave }: Props) {
+  const [saving, setSaving] = useState(false)
   const [open, setOpen] = useState<{ move: Move; block: Block; swappable: boolean } | null>(null)
   const groups = groupSteps(session.steps, readyOf(session.settings))
   const moveCount = new Set(session.steps.map((s) => s.move.id)).size
@@ -70,6 +76,14 @@ export function Preview({ session, prefs, title, onPrefs, onChange, onShuffle, o
         </button>
         <div className="topbar-title">{title}</div>
         <div className="topbar-actions">
+          <button
+            className={`icon-btn ${savedName ? 'is-saved' : ''}`}
+            onClick={() => (savedName ? (onUnsave(), setToast('Removed from saved')) : setSaving(true))}
+            aria-label={savedName ? 'Remove from saved' : 'Save session'}
+            aria-pressed={!!savedName}
+          >
+            <Bookmark size={19} fill={savedName ? 'currentColor' : 'none'} />
+          </button>
           <button className="icon-btn" onClick={share} aria-label="Share session link">
             <Share2 size={19} />
           </button>
@@ -131,7 +145,8 @@ export function Preview({ session, prefs, title, onPrefs, onChange, onShuffle, o
                             {prefs.fav.includes(step.move.id) && <span className="fav-dot" aria-label="favourite" />}
                           </strong>
                           <small>
-                            {step.move.kind === 'reps' ? <Repeat size={13} /> : <Timer size={13} />}
+                            <CatTag cat={step.move.cat} size={13} />
+                            <span className="sep">·</span>
                             {stepLabel(step)}
                             {sided && (
                               <span className="side-badge">
@@ -163,6 +178,17 @@ export function Preview({ session, prefs, title, onPrefs, onChange, onShuffle, o
       </div>
 
       {toast && <div className="toast" role="status">{toast}</div>}
+
+      {saving && (
+        <SaveSheet
+          initial={title}
+          onSave={(n) => {
+            onSave(n)
+            setToast('Saved to Home')
+          }}
+          onClose={() => setSaving(false)}
+        />
+      )}
 
       {open && (
         <MoveSheet
