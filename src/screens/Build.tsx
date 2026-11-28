@@ -1,4 +1,4 @@
-import { ArrowRight, Cable, ChevronLeft, Clock, Dumbbell, Flame, Flower2, Footprints, Gauge, Leaf, Monitor, Moon, PersonStanding, Scale, Shield, Sparkles, Sunrise, Target as TargetIcon, Waves, X, type LucideIcon } from 'lucide-react'
+import { Cable, ListChecks, Play, ChevronLeft, Clock, Dumbbell, Flame, Flower2, Footprints, Gauge, Leaf, Monitor, Moon, PersonStanding, Scale, Shield, Sparkles, Sunrise, Target as TargetIcon, Waves, X, type LucideIcon } from 'lucide-react'
 import { FocusMode, Intensity, Settings, Target } from '../engine/generator'
 import { THEMES, THEME_BY_ID } from '../engine/themes'
 import { Field } from '../ui/Pills'
@@ -8,7 +8,8 @@ interface Props {
   settings: Settings
   onSettings: (s: Settings) => void
   onBack: () => void
-  onBuild: () => void
+  onPreview: () => void
+  onStart: () => void
 }
 
 const MINUTES = [10, 15, 20, 30, 45]
@@ -36,7 +37,7 @@ export const THEME_ICONS: Record<string, LucideIcon> = {
 }
 
 /** The custom session builder. */
-export function Build({ settings, onSettings, onBack, onBuild }: Props) {
+export function Build({ settings, onSettings, onBack, onPreview, onStart }: Props) {
   const set = (p: Partial<Settings>) => onSettings({ ...settings, ...p })
   const pickTheme = (id: string) => {
     if (id === '' || settings.theme === id) return set({ theme: null })
@@ -118,10 +119,12 @@ export function Build({ settings, onSettings, onBack, onBuild }: Props) {
         </Field>
       </div>
 
-      <div className="dock">
-        <button className="cta" onClick={onBuild}>
-          Build my session
-          <ArrowRight size={20} />
+      <div className="dock dock-pair">
+        <button className="ghost-btn" onClick={onPreview}>
+          <ListChecks size={18} /> Preview moves
+        </button>
+        <button className="cta" onClick={onStart}>
+          <Play size={17} fill="currentColor" /> Start now
         </button>
       </div>
     </main>

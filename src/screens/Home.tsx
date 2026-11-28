@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, Bookmark, ChevronRight, RotateCcw, Scale, Settings2, SlidersHorizontal, Sparkles, Trash2, Waves } from 'lucide-react'
+import { Bookmark, ChevronRight, History, LayoutGrid, RotateCcw, Scale, Settings2, SlidersHorizontal, Sparkles, Trash2, Waves, Zap, type LucideIcon } from 'lucide-react'
 import { Prefs, Settings } from '../engine/generator'
 import { PRESETS, Preset } from '../engine/presets'
 import { MOVES } from '../data/moves'
@@ -9,6 +9,7 @@ import { Logo } from '../ui/Logo'
 import { Cover } from '../figure/Cover'
 import { ago, Recent, Saved } from '../recent'
 import { fmtDur } from './format'
+import { Sheet } from '../ui/Sheet'
 
 interface Props {
   settings: Settings
@@ -36,6 +37,7 @@ export function Home(p: Props) {
   const { settings, prefs, recents, saved } = p
   const [install, setInstall] = useState<BeforeInstallPromptEvent | null>(null)
   const [showSettings, setShowSettings] = useState(false)
+  const [confirm, setConfirm] = useState<Saved | null>(null)
 
   useEffect(() => {
     const onPrompt = (e: Event) => {
@@ -60,7 +62,7 @@ export function Home(p: Props) {
       {recents.length > 0 && (
         <section className="home-sec">
           <div className="sec-head">
-            <h2>Recent</h2>
+            <SecTitle icon={History}>Recent</SecTitle>
             <button className="text-btn" onClick={p.onClearRecents}>Clear</button>
           </div>
           <div className="row-list">
@@ -81,7 +83,7 @@ export function Home(p: Props) {
       {saved.length > 0 && (
         <section className="home-sec">
           <div className="sec-head">
-            <h2>Saved</h2>
+            <SecTitle icon={Bookmark}>Saved</SecTitle>
           </div>
           <div className="row-list">
             {saved.map((s) => (
@@ -93,7 +95,7 @@ export function Home(p: Props) {
                     <small>{fmtDur(s.secs)} · {s.moves} moves</small>
                   </span>
                 </button>
-                <button className="icon-btn ghost small" aria-label={`Remove ${s.name}`} onClick={() => p.onRemoveSaved(s.code)}>
+                <button className="icon-btn ghost small" aria-label={`Remove ${s.name}`} onClick={() => setConfirm(s)}>
                   <Trash2 size={17} />
                 </button>
               </div>
@@ -104,30 +106,7 @@ export function Home(p: Props) {
 
       <section className="home-sec">
         <div className="sec-head">
-          <h2>Build session</h2>
-        </div>
-        <div className="presets" role="list" aria-label="Quick start">
-          {PRESETS.map((pr) => {
-            const Icon = (pr.theme && THEME_ICONS[pr.theme]) || PRESET_ICON[pr.id as keyof typeof PRESET_ICON] || Sparkles
-            return (
-              <button key={pr.id} role="listitem" className="preset" onClick={() => p.onPreset(pr)}>
-                <span className="preset-icon"><Icon size={20} /></span>
-                <strong>{pr.label}</strong>
-                <small>{pr.minutes} min</small>
-              </button>
-            )
-          })}
-        </div>
-        <button className="cta" onClick={p.onCustom}>
-          <SlidersHorizontal size={18} />
-          Build custom session
-          <ArrowRight size={20} className="cta-arrow" />
-        </button>
-      </section>
-
-      <section className="home-sec">
-        <div className="sec-head">
-          <h2>Move library</h2>
+          <SecTitle icon={LayoutGrid}>Move library</SecTitle>
         </div>
         <button className="lib-entry" onClick={p.onLibrary}>
           <span className="lib-peek" aria-hidden>
@@ -142,6 +121,50 @@ export function Home(p: Props) {
           <ChevronRight size={18} className="muted" />
         </button>
       </section>
+
+      <section className="home-sec">
+        <div className="sec-head">
+          <SecTitle icon={Zap}>Quick session</SecTitle>
+        </div>
+        <div className="presets">
+          {PRESETS.map((pr) => {
+            const Icon = (pr.theme && THEME_ICONS[pr.theme]) || PRESET_ICON[pr.id as keyof typeof PRESET_ICON] || Sparkles
+            return (
+              <button key={pr.id} className="preset" onClick={() => p.onPreset(pr)}>
+                <span className="preset-icon"><Icon size={19} /></span>
+                <strong>{pr.label}</strong>
+                <small>{pr.minutes} min</small>
+                <ChevronRight size={18} className="muted" />
+              </button>
+            )
+          })}
+        </div>
+      </section>
+
+      <div className="dock">
+        <button className="cta" onClick={p.onCustom}>
+          <SlidersHorizontal size={18} />
+          Build custom session
+        </button>
+      </div>
+
+      {confirm && (
+        <Sheet title="Delete saved session?" onClose={() => setConfirm(null)} className="confirm-sheet">
+          <p className="confirm-text">“{confirm.name}” will be removed from Saved.</p>
+          <div className="confirm-actions">
+            <button className="ghost-btn" onClick={() => setConfirm(null)}>Cancel</button>
+            <button
+              className="danger-btn"
+              onClick={() => {
+                p.onRemoveSaved(confirm.code)
+                setConfirm(null)
+              }}
+            >
+              <Trash2 size={17} /> Delete
+            </button>
+          </div>
+        </Sheet>
+      )}
 
       {showSettings && (
         <SettingsSheet
@@ -162,5 +185,14 @@ export function Home(p: Props) {
         />
       )}
     </main>
+  )
+}
+
+function SecTitle({ icon: Icon, children }: { icon: LucideIcon; children: string }) {
+  return (
+    <h2 className="sec-title">
+      <Icon size={18} />
+      {children}
+    </h2>
   )
 }
