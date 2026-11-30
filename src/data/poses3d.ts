@@ -1,4 +1,5 @@
 import type { Anim, Hop, Reach } from '../figure/anim'
+import { QUAD } from './poses'
 import type { AnchorName, ContactName, PoseInput, View } from '../figure/skeleton'
 
 /**
@@ -22,6 +23,8 @@ export interface Fix3D {
   reach?: (Reach[] | null)[]
   /** Leave the floor (jumps). */
   hop?: Hop[]
+  /** Flow through the keyframes without stopping (see Anim.spline). */
+  spline?: boolean
 }
 
 // ---------------------------------------------------------------- building blocks
@@ -36,8 +39,9 @@ const CROSS_LEGGED: PoseInput = {
 }
 /** Soles together, knees out (butterfly), from knees up to knees low. */
 const SOLES_TOGETHER: PoseInput[] = [
-  { lHip: 87, rHip: 87, lHipX: 46, rHipX: 46, lHipTw: 85, rHipTw: 85, lKnee: 141, rKnee: 141, lAnk: 10, rAnk: 10 },
-  { lHip: 78, rHip: 78, lHipX: 38, rHipX: 38, lHipTw: 84, rHipTw: 84, lKnee: 143, rKnee: 143, lAnk: 10, rAnk: 10 },
+  // knees well off the floor: most people's hips don't open flat
+  { lHip: 64, rHip: 64, lHipX: 46, rHipX: 46, lHipTw: 85, rHipTw: 85, lKnee: 141, rKnee: 141, lAnk: 10, rAnk: 10 },
+  { lHip: 58, rHip: 58, lHipX: 38, rHipX: 38, lHipTw: 84, rHipTw: 84, lKnee: 143, rKnee: 143, lAnk: 10, rAnk: 10 },
 ]
 /** Hands resting on the knees while sitting cross-legged. */
 const HANDS_ON_KNEES: PoseInput = { lSh: 12, rSh: 12, lShX: 48, rShX: 48, lEl: 22, rEl: 22, lShTw: -50, rShTw: -50 }
@@ -77,21 +81,47 @@ export const FIX3D: Record<string, Fix3D> = {
   'star-jacks': { hop: [{ from: 0.04, to: 0.42, h: 7 }, { from: 0.54, to: 0.92, h: 7 }] },
   'squat-jump': { hop: [{ from: 0.3, to: 0.72, h: 14 }] },
 
-  // small circles with the arms out to the sides (a full sagittal circle takes
-  // the arm behind the back further than a shoulder goes)
+  // big, slow circles with straight arms out to the sides: each hand traces a
+  // wide circle (a full sagittal circle takes the arm behind the back further
+  // than a shoulder goes)
   'arm-circles': {
+    spline: true,
     view: 'front',
     anchor: 'pelvis',
     replace: [
-      { lSh: 102, rSh: 102 },
-      { lSh: 90, rSh: 90, lShX: 16, rShX: 16 },
-      { lSh: 78, rSh: 78 },
-      { lSh: 90, rSh: 90, lShX: -16, rShX: -16 },
-      { lSh: 102, rSh: 102 },
+      { lSh: 130, rSh: 130, lShX: 0, rShX: 0 },
+      { lSh: 118, rSh: 118, lShX: 28, rShX: 28 },
+      { lSh: 90, rSh: 90, lShX: 40, rShX: 40 },
+      { lSh: 62, rSh: 62, lShX: 28, rShX: 28 },
+      { lSh: 50, rSh: 50, lShX: 0, rShX: 0 },
+      { lSh: 62, rSh: 62, lShX: -28, rShX: -28 },
+      { lSh: 90, rSh: 90, lShX: -40, rShX: -40 },
+      { lSh: 118, rSh: 118, lShX: -28, rShX: -28 },
+      { lSh: 130, rSh: 130, lShX: 0, rShX: 0 },
     ],
   },
   // palms face forward at the shoulders and overhead
-  'db-press': { frames: [{ lPr: 90, rPr: 90 }, { lPr: 90, rPr: 90 }] },
+  'db-press': { frames: [{ lPr: -100, rPr: -100 }, { lPr: -100, rPr: -100 }] },
+  // From all fours, lower one forearm, then the other, then step back into
+  // the plank: dropping both at once can't be balanced.
+  plank: {
+    replace: [
+      { torso: 78, head: -10, lSh: 78, rSh: 78, lWr: 90, rWr: 90, lHip: 78, rHip: 78, lKnee: 90, rKnee: 90, lAnk: 90, rAnk: 90 },
+      { torso: 84, head: -10, lSh: 84, rSh: 80, lEl: 18, rEl: 90, lWr: 90, rWr: 0, lHip: 84, rHip: 84, lKnee: 90, rKnee: 90, lAnk: 90, rAnk: 90 },
+      { torso: 88, head: -10, lSh: 84, rSh: 84, lEl: 90, rEl: 90, lWr: 0, rWr: 0, lHip: 88, rHip: 88, lKnee: 90, rKnee: 90, lAnk: 90, rAnk: 90 },
+      { torso: 80, lSh: 80, rSh: 80, lEl: 90, rEl: 90, lAnk: 5, rAnk: 5 },
+    ],
+    contacts: [
+      ['lHand', 'rHand', 'lKnee', 'rKnee', 'lToe', 'rToe'],
+      ['lHand', 'rElbow', 'lKnee', 'rKnee', 'lToe', 'rToe'],
+      ['lElbow', 'rElbow', 'lKnee', 'rKnee', 'lToe', 'rToe'],
+      ['lElbow', 'rElbow', 'lToe', 'rToe'],
+    ],
+  },
+  // ear toward the shoulder: a neck tilts about 40 degrees each way
+  'neck-release': { frames: [{ head: -40 }, { head: 40 }] },
+  // sit lower, thighs closer to level, arms alongside the ears
+  chair: { frames: [null, { torso: 32, lHip: 104, rHip: 104, lKnee: 98, rKnee: 98, lAnk: -28, rAnk: -28 }] },
   'shoulder-taps': {
     frames: [null, { rSh: 115, rEl: 150, rWr: 0 }],
     reach: [null, [{ hand: 'R', to: 'L_UpperArm', d: 7 }]],
@@ -123,7 +153,7 @@ export const FIX3D: Record<string, Fix3D> = {
   'lateral-lunge': { frames: both(PRAYER, 2), reach: both(PALMS, 2) },
   'band-walk': { frames: both(PRAYER, 2), reach: both(PALMS, 2) },
   'cross-shoulder': {
-    frames: [null, { rSh: 90, rShX: 115, rEl: 0, lSh: 30, lShX: 70, lEl: 100, lShTw: -90 }],
+    frames: [null, { rSh: 90, rShX: 132, rEl: 0, lSh: 30, lShX: 70, lEl: 100, lShTw: -90 }],
     reach: [null, [{ hand: 'L', to: 'R_Forearm', d: 7 }]],
   },
   'triceps-stretch': {
@@ -174,8 +204,9 @@ export const FIX3D: Record<string, Fix3D> = {
   // hands behind the head: elbows out to the sides
   'good-morning': { frames: both(HANDS_BEHIND_HEAD, 2), reach: both(ON_HEAD, 2) },
   // shoulders curl off the floor; only the low back and pelvis stay down
+  // the straight leg hovers well off the floor; only the back and seat touch
   bicycle: {
-    frames: [{ ...HANDS_BEHIND_HEAD, twist: -28 }, { ...HANDS_BEHIND_HEAD, twist: 28 }],
+    frames: [{ ...HANDS_BEHIND_HEAD, twist: -28, lHip: 42 }, { ...HANDS_BEHIND_HEAD, twist: 28, rHip: 42 }],
     contacts: [['pelvis'], ['pelvis']],
     reach: both(ON_HEAD, 2),
   },
@@ -225,10 +256,30 @@ export const FIX3D: Record<string, Fix3D> = {
   },
   puppy: { frames: [null, { lSh: 188, rSh: 188, lEl: 0, rEl: 0, lWr: 0, rWr: 0 }] },
   dolphin: { frames: [{ lSh: 90, rSh: 90, lEl: 90, rEl: 90, lWr: 0, rWr: 0, lHip: 90, rHip: 90 }, null] },
+  // Pigeon, from all fours: the right shin comes forward across the mat (hip
+  // turned out, knee bent), the left leg lies long behind on the top of the
+  // foot, hips sink to the floor, hands on the floor either side, chest
+  // forward. The torso leans forward enough that the back leg's hip
+  // extension stays within what a hip can do.
   pigeon: {
-    frames: [null, { torso: 25, rHip: 80, rKnee: 105, rHipTw: -75, rHipX: 20, rAnk: 0, lHip: -40, lKnee: 0, lAnk: 85 }],
-    contacts: [null, ['rKnee', 'rHeel', 'lKnee', 'lToe', 'pelvis']],
+    replace: [
+      QUAD,
+      // right knee draws forward toward the right wrist, back knee stays down
+      { ...QUAD, rHip: 125, rKnee: 115, rHipTw: -45, rHipX: 14, rAnk: 20 },
+      {
+        torso: 58, spine: -14, head: -18,
+        rHip: 96, rKnee: 100, rHipTw: -75, rHipX: 22, rAnk: 0,
+        lHip: -28, lKnee: 0, lAnk: 90, lHipX: 0, lHipTw: 0,
+        lSh: 58, rSh: 58, lEl: 5, rEl: 5, lWr: 90, rWr: 90,
+      },
+    ],
+    contacts: [
+      ['lKnee', 'rKnee', 'lToe', 'rToe', 'lHand', 'rHand'],
+      ['lKnee', 'lToe', 'lHand', 'rHand'],
+      ['rKnee', 'rHeel', 'pelvis', 'lKnee', 'lToe', 'lHand', 'rHand'],
+    ],
   },
+
 }
 
 const fixed = new WeakMap<Anim, Anim>()
@@ -252,6 +303,7 @@ export function for3D(anim: Anim): Anim {
     touch: f.touch,
     reach: f.reach,
     hop: f.hop,
+    spline: f.spline ?? anim.spline,
   }
   fixed.set(anim, out)
   return out
