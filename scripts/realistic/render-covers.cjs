@@ -138,4 +138,6 @@ for f in sorted(glob.glob(os.path.join(src, '*.png'))):
 `, tmp, OUT])
   fs.rmSync(tmp, { recursive: true })
   console.log(`rendered ${n} covers into ${OUT}`)
+  // Square, figure-first crops for small thumbnails (public/covers/tight/).
+  execFileSync('python3', [path.join(__dirname, 'tight-covers.py'), process.argv[2] || ''], { stdio: 'inherit' })
 })()

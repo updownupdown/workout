@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useReducer, useRef } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 import { Pause, Play, SkipBack, SkipForward, Volume2, VolumeX, X, ArrowLeftRight } from 'lucide-react'
 import { breathCycleSecs, readyOf, Session } from '../engine/generator'
 import { CAT_ICON } from '../ui/icons'
@@ -54,6 +54,19 @@ const PHASE_WORD = { in: 'Breathe in', hold: 'Hold', out: 'Breathe out' }
 export function Player({ session, sound, onSound, onExit, onDone }: Props) {
   const steps = session.steps
   const TRANSITION = readyOf(session.settings)
+  const blocks = useMemo(() => {
+    const out: { from: number; to: number; secs: number; start: number }[] = []
+    let at = 0
+    steps.forEach((s, k) => {
+      const last = out[out.length - 1]
+      if (!last || steps[k - 1].block !== s.block || steps[k - 1].round !== s.round) out.push({ from: k, to: k + 1, secs: 0, start: at })
+      const b = out[out.length - 1]
+      b.to = k + 1
+      b.secs += s.secs + TRANSITION
+      at += s.secs + TRANSITION
+    })
+    return out
+  }, [steps, TRANSITION])
   const clock = useRef<Clock>({ i: 0, phase: 'ready', t: 0, paused: false, fired: new Set() })
   const [, render] = useReducer((x: number) => x + 1, 0)
 
@@ -198,16 +211,18 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
     figT = c.phase === 'ready' ? c.t - TRANSITION : c.t
   }
 
+  // Session bar: one segment per block (arrive, warm-up, main set...), sized by time.
+  const blockBar = blocks.map((b) => ({ ...b, isCur: c.i >= b.from && c.i < b.to, isDone: c.i >= b.to }))
   const workLeft = st.secs - (c.phase === 'work' ? c.t : 0)
   const elapsedBefore = steps.slice(0, c.i).reduce((s, x) => s + x.secs + TRANSITION, 0)
   const done = elapsedBefore + (c.phase === 'work' ? TRANSITION + c.t : c.t)
   const remaining = session.totalSecs - done
   const rep = m.kind === 'reps' && st.reps ? Math.min(st.reps, Math.floor((c.phase === 'work' ? c.t : 0) / m.tempo) + 1) : 0
   const readyLeft = Math.max(1, Math.ceil(TRANSITION - c.t))
-  // Work progress: one segment per rep or breath (up to 20), else one bar.
-  const workP = c.phase === 'work' ? Math.min(1, c.t / st.secs) : 0
   const count = m.kind === 'reps' ? st.reps ?? 1 : m.kind === 'breath' ? Math.round(st.secs / breathCycleSecs(m)) : 1
-  const segs = count > 1 && count <= 20 ? count : 1
+  // What this step asks for, shown large during get-ready.
+  const target =
+    m.kind === 'reps' ? `${st.reps} reps` : m.kind === 'breath' ? `${count} breaths` : st.secs >= 60 ? `${fmtClock(st.secs)} hold` : `${st.secs} s hold`
 
   return (
     <main
@@ -259,17 +274,13 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
               <X size={22} />
             </button>
             <div className="segments" aria-hidden>
-              {steps.map((s, k) => (
-                <span key={s.key + k} style={{ flexGrow: s.secs + TRANSITION }}>
-                  <i
-                    style={{
-                      transform: `scaleX(${k < c.i ? 1 : k > c.i ? 0 : c.phase === 'ready' ? 0 : Math.min(1, c.t / s.secs)})`,
-                    }}
-                  />
+              {blockBar.map((b, k) => (
+                <span key={k} style={{ flexGrow: b.secs }} className={b.isCur ? 'cur' : b.isDone ? 'done' : ''}>
+                  <i style={{ transform: `scaleX(${b.isDone ? 1 : b.isCur ? Math.min(1, Math.max(0, (done - b.start) / b.secs)) : 0})` }} />
                 </span>
               ))}
             </div>
-            <span className="remaining">{fmtClock(remaining)}</span>
+            <span className="remaining">{fmtClock(Math.max(0, remaining))} left</span>
             <button className="icon-btn ghost" onClick={() => onSound(!sound)} aria-label={sound ? 'Mute chimes' : 'Unmute chimes'}>
               {sound ? <Volume2 size={20} /> : <VolumeX size={20} />}
             </button>
@@ -287,14 +298,6 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
                 </span>
               )}
             </div>
-            {c.phase === 'ready' && (
-              <div className="ready-row" aria-live="polite" aria-label={`Starting in ${readyLeft}`}>
-                <b>{readyLeft}</b>
-                <span className="ready-bar">
-                  <i style={{ transform: `scaleX(${Math.max(0, 1 - c.t / TRANSITION)})` }} />
-                </span>
-              </div>
-            )}
           </div>
         </div>
       </div>
@@ -307,41 +310,50 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
             </p>
           )}
           <div className="p-time-row">
-            <div className={`meter-val ${c.phase === 'ready' ? 'upcoming' : ''}`}>
-              {m.kind === 'reps' ? (
-                <>
-                  <b>{Math.max(1, rep)}</b>
-                  <small>of {st.reps}</small>
-                </>
-              ) : m.kind === 'breath' ? (
-                <>
-                  <b>{Math.min(count, (breath?.cycle ?? 0) + 1)}</b>
-                  <small>of {count}</small>
-                </>
-              ) : (
-                <>
-                  <b>{fmtClock(workLeft)}</b>
-                  <small>hold</small>
-                </>
-              )}
-            </div>
-            {next && (
+            {c.phase === 'ready' ? (
+              <div className="ready-panel" aria-live="polite" aria-label={`Starting in ${readyLeft}. ${target}`}>
+                <span className="ready-ring" style={{ ['--p' as string]: Math.max(0, 1 - c.t / TRANSITION) }}>
+                  <b>{readyLeft}</b>
+                </span>
+                <span className="ready-text">
+                  <small>Get ready</small>
+                  <strong>{target}</strong>
+                </span>
+              </div>
+            ) : (
+              <div className="meter-val">
+                {m.kind === 'reps' ? (
+                  <>
+                    <b>{Math.max(1, rep)}</b>
+                    <small>of {st.reps}</small>
+                  </>
+                ) : m.kind === 'breath' ? (
+                  <>
+                    <b>{Math.min(count, (breath?.cycle ?? 0) + 1)}</b>
+                    <small>of {count}</small>
+                  </>
+                ) : (
+                  <>
+                    <b>{fmtClock(workLeft)}</b>
+                    <small>hold</small>
+                  </>
+                )}
+              </div>
+            )}
+            {next && c.phase === 'work' && (
               <span className="p-next">
-                <b>Next</b>
-
-                <span className="p-next-name">
-                  {next.move.name}
-                  {next.side ? ` · ${next.side}` : ''}
+                <span className="p-next-text">
+                  <b>Next</b>
+                  <span className="p-next-name">
+                    {next.move.name}
+                    {next.side ? ` · ${next.side}` : ''}
+                  </span>
+                </span>
+                <span className="p-next-thumb">
+                  <Cover id={next.move.id} tight flip={next.side === 'left'} />
                 </span>
               </span>
             )}
-          </div>
-          <div className={`bar ${c.phase === 'ready' ? 'upcoming' : ''}`}>
-            {Array.from({ length: segs }, (_, k) => (
-              <span key={k}>
-                <i style={{ transform: `scaleX(${Math.min(1, Math.max(0, workP * segs - k))})` }} />
-              </span>
-            ))}
           </div>
           <div className="controls">
             <button className="ctrl" onClick={back} aria-label="Previous">

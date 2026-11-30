@@ -4,6 +4,8 @@ export interface Recent {
   code: string
   label: string
   secs: number
+  /** Distinct moves (older entries may not have it). */
+  moves?: number
   at: number
 }
 

@@ -83,7 +83,7 @@ export function App() {
   }
 
   const openCustom = () => {
-    setSettings({ ...settings, dumbbells: settings.gear.dumbbells, band: settings.gear.band })
+    setSettings({ ...settings, theme: null, dumbbells: settings.gear.dumbbells, band: settings.gear.band })
     setScreen('build')
   }
 
@@ -106,7 +106,12 @@ export function App() {
 
   const start = () => {
     if (!session) return
-    addRecent({ code: encodeSession(session), label: sessionTitle(session.settings), secs: session.totalSecs })
+    addRecent({
+      code: encodeSession(session),
+      label: sessionTitle(session.settings),
+      secs: session.totalSecs,
+      moves: new Set(session.steps.map((x) => x.move.id)).size,
+    })
     setScreen('play')
   }
 
@@ -159,7 +164,12 @@ export function App() {
           const s = generate(settings, prefs)
           setSession(s)
           setPreviewFrom('build')
-          addRecent({ code: encodeSession(s), label: sessionTitle(s.settings), secs: s.totalSecs })
+          addRecent({
+            code: encodeSession(s),
+            label: sessionTitle(s.settings),
+            secs: s.totalSecs,
+            moves: new Set(s.steps.map((x) => x.move.id)).size,
+          })
           setScreen('play')
         }}
       />
