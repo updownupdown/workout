@@ -192,7 +192,7 @@ export const FIX3D: Record<string, Fix3D> = {
   locust: { frames: [{ lShX: 10, rShX: 10 }, null], touch: [HANDS, null] },
   superman: { touch: [HANDS, null] },
   // chest higher, arms straighter, hands flat under the shoulders
-  cobra: { frames: [null, { spine: -72, head: -22, lSh: -10, rSh: -10, lEl: 55, rEl: 55, lWr: 45, rWr: 45 }], touch: [HANDS, HANDS] },
+  cobra: { frames: [null, { spine: -60, head: -14, lSh: -12, rSh: -12, lEl: 80, rEl: 80, lWr: 35, rWr: 35 }], touch: [HANDS, HANDS] },
   sphinx: { touch: [HANDS, ['lHand', 'rHand', 'lElbow', 'rElbow']], frames: [null, { lWr: -15, rWr: -15 }] },
 
   // all fours and folds
