@@ -501,7 +501,7 @@ h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 
 .dock-pair { display: flex; gap: 10px; justify-content: center; }
 .dock-pair > * { max-width: 259px; }
-.dock-pair .ghost-btn { flex: 1; height: 58px; border-radius: 18px; background: var(--surface-2); }
+.dock-pair .ghost-btn { flex: 1; height: 58px; padding: 0 20px; border-radius: 18px; background: var(--surface-2); white-space: nowrap; }
 .dock-pair .cta { flex: 1.3; max-width: 330px; margin: 0; }
 
 .confirm-text { color: var(--ink-2); margin: 2px 0 18px; }
@@ -697,3 +697,7 @@ h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
   width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-3);
 }
 .update-x:hover { color: var(--ink); }
+
+/* Library: colour-coded type icon beside each name */
+.lib-card strong { display: flex; align-items: flex-start; gap: 5px; }
+.lib-card strong svg { flex: none; margin-top: 2px; color: var(--c); }
