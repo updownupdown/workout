@@ -61,9 +61,17 @@ The 2D keyframes are only a starting point. Three layers turn them into poses a 
   - before both, a whole-body rotation that keeps the floor contacts two keyframes share level with each other in between (`levelBetween`): when hands and toes are both planted, as in a push-up, lerping the joint angles alone would lift the toes mid-rep, so the rotation is solved on the mesh for every sample and the keyframes' own values subtracted.
 
   Measured slide per rep of planted parts (sum of frame-to-frame motion while touching): 90 moves over 3 cm before, 52 after, mostly 3–9 cm (push-up hands 37 → under 3 cm). Moves that should leave the floor say so in `poses3d.ts` (`hop`: star jacks, squat jump) instead of sliding the feet.
+- **Smoothness rules** (round 3). A detector (frame-to-frame bone jumps against the move's own pace, plus joints past their limits) traced every twitch to a hard switch somewhere; each one is now continuous:
+  - the reach IK bends each limb in its anatomical hinge plane (measured once from the rig with the knee and elbow bent), never from the current joint position, which is ambiguous on a straight limb and flipped knees backwards; it also applies only the change in reach, so zero reach is exactly the authored pose, with no on/off threshold;
+  - a part only counts as planted while it is both near the floor and nearly still, and the drift and reach curves are smoothed round the loop, so a foot swinging through or a hand landing at a hold doesn't snap;
+  - `levelBetween` interpolates samples where it can't solve instead of dropping them to zero; hand-planting pivots blend by elbow height rather than switching;
+  - breathing starts at rest, and doesn't lift arms that bear weight;
+  - knees and elbows can't hyperextend (limits 0 and −4°), and in front view the leg turns out fully as soon as the knee bends, so a knee never bends sideways.
+- **Splines.** A loop with `spline: true` plays through Catmull-Rom curves instead of straight lines between keyframes (arm circles trace a real circle).
+- **Sequences.** Moves that need weight shifts are authored as steps (`replace` in `poses3d.ts`): forearm plank puts one forearm down, then the other, then lifts the knees; pigeon draws the front knee forward before the back leg slides long.
 - **Forearm pronation** (`lPr`/`rPr`, + = palm down/forward) turns the hand about the forearm, e.g. palms forward for an overhead press.
 - **Flat hands.** A hand on the floor with the palm turned down turns flat about the wrist, and if the palm would then float the forearm (elbow down) or whole arm swings down until it rests.
-- **Props** (`figure/real/props.ts`): a dumbbell in each hand, or band segments between hands and feet (a one-sided side-view pair is shared with the other hand or foot when both limbs move together) or a loop round the thighs. The fingers close round a handle.
+- **Props** (`figure/real/props.ts`): a dumbbell in each hand, or a flat band (4 cm wide, gathering to 2 cm in the hand) between hands and feet, or a loop round the thighs. A band on a foot wraps under the forefoot like a stirrup: one hand loops it back to that hand, two hands share one band. Its colour runs from orange-yellow to red as it stretches past the slackest it has been in the move. A one-sided side-view pair is shared with the other hand or foot when both limbs move together. The fingers close round a handle.
 
 ## Covers
 

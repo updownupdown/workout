@@ -261,6 +261,27 @@ export const FIX3D: Record<string, Fix3D> = {
   // foot, hips sink to the floor, hands on the floor either side, chest
   // forward. The torso leans forward enough that the back leg's hip
   // extension stays within what a hip can do.
+  // Jogging in place: one foot comes back down to the floor before the other
+  // leaves it. Going straight from one raised leg to the other passed through
+  // both knees half bent, so the whole body dipped 18 cm mid-step.
+  'high-knees': {
+    spline: true,
+    replace: [
+      { rHip: 90, rKnee: 95, lSh: 50, rSh: -35, lEl: 80, rEl: 80, lAnk: 20 },
+      { lSh: 8, rSh: 8, lEl: 80, rEl: 80, lAnk: 6, rAnk: 6 },
+      { lHip: 90, lKnee: 95, rSh: 50, lSh: -35, lEl: 80, rEl: 80, rAnk: 20 },
+      { lSh: 8, rSh: 8, lEl: 80, rEl: 80, lAnk: 6, rAnk: 6 },
+    ],
+  },
+  'butt-kicks': {
+    spline: true,
+    replace: [
+      { rHip: -5, rKnee: 135, rAnk: 40, lSh: 35, rSh: -25, lEl: 70, rEl: 70, lAnk: 6 },
+      { lSh: 5, rSh: 5, lEl: 70, rEl: 70, lAnk: 6, rAnk: 6 },
+      { lHip: -5, lKnee: 135, lAnk: 40, rSh: 35, lSh: -25, lEl: 70, rEl: 70, rAnk: 6 },
+      { lSh: 5, rSh: 5, lEl: 70, rEl: 70, lAnk: 6, rAnk: 6 },
+    ],
+  },
   pigeon: {
     replace: [
       QUAD,
