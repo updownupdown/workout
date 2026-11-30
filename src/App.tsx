@@ -185,6 +185,7 @@ export function App() {
         recents={recents}
         saved={saved}
         onSettings={setSettings}
+<<<<<<< HEAD
         onPrefs={setPrefs}
         onCustom={openCustom}
         onPreset={quickStart}
@@ -192,6 +193,22 @@ export function App() {
         onClearRecents={clearRecents}
         onRemoveSaved={remove}
         onLibrary={() => setScreen('library')}
+=======
+        onBack={() => setScreen('home')}
+        onPreview={() => build()}
+        onStart={() => {
+          const s = generate(settings, prefs)
+          setSession(s)
+          setPreviewFrom('build')
+          addRecent({
+            code: encodeSession(s),
+            label: sessionTitle(s.settings),
+            secs: s.totalSecs,
+            moves: new Set(s.steps.map((x) => x.move.id)).size,
+          })
+          setScreen('play')
+        }}
+>>>>>>> f32d249caec4b29b16b9de26958118f68ee4f193
       />
     )
   })()

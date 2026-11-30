@@ -678,6 +678,7 @@ h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .mix-legend span { margin-left: auto; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .btn-trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .btn-trio .ghost-btn { flex-direction: column; gap: 4px; height: 62px; font-size: 14px; }
+<<<<<<< HEAD
 
 /* ============================================================ update prompt */
 .update-pill {
@@ -697,3 +698,5 @@ h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
   width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-3);
 }
 .update-x:hover { color: var(--ink); }
+=======
+>>>>>>> f32d249caec4b29b16b9de26958118f68ee4f193
