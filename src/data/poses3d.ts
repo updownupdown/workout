@@ -51,6 +51,8 @@ const ARMS_DOWN: PoseInput = { lSh: -8, rSh: -8, lShX: 18, rShX: 18, lEl: 0, rEl
 const HANDS_ON_HIPS: PoseInput = { lSh: -4.5, rSh: -4.5, lShX: 18, rShX: 18, lShTw: -65, rShTw: -65, lEl: 47, rEl: 47 }
 /** Top of an upright row: elbows high and out, hands in front of the chest (front view). */
 const ROW_TOP: PoseInput = { lSh: 88, rSh: 88, lShX: 22, rShX: 22, lShTw: -75, rShTw: -75, lEl: 152, rEl: 152 }
+const ROW_LOW: PoseInput = { lSh: -10, rSh: -10, lShTw: -75, rShTw: -75, lEl: 8, rEl: 8 }
+const ROW_MID: PoseInput = { lSh: 35, rSh: 35, lShTw: -130, rShTw: -130, lEl: 95, rEl: 95 }
 /** Arms wrapped round the shoulders, left arm on top (front view). */
 const HUG: PoseInput = { lSh: 115, lShX: 107, lShTw: -31, lEl: 113, rSh: 150, rShX: 110, rShTw: -7, rEl: 102 }
 const HANDS: ContactName[] = ['lHand', 'rHand']
@@ -128,24 +130,41 @@ export const FIX3D: Record<string, Fix3D> = {
     frames: [null, { rSh: 172, rEl: 150, rShTw: 90, lSh: 160, lEl: 90, lShTw: 90 }],
     reach: [null, [{ hand: 'L', to: 'R_Forearm', d: 6 }]],
   },
-  'db-upright-row': { frames: [null, ROW_TOP] },
-  'hip-hinge': { frames: both(HANDS_ON_HIPS, 2) },
+  // overhand grip from the start (arm turned in), so the hands travel straight
+  // up the front of the body instead of swinging out to the sides
+  'db-upright-row': {
+    replace: [ROW_LOW, ROW_MID, ROW_TOP, ROW_MID],
+  },
+  // hips off the floor throughout; the elbows bend straight back
+  'floor-dips': {
+    frames: [{ torso: -22, lSh: -22, rSh: -22 }, { torso: -38, lSh: -62, rSh: -62, lEl: 48, rEl: 48 }],
+  },
+  // the hips sink toward the floor and lift again; hand and feet stay put
+  'side-plank-dips': { frames: [null, { lHip: 16, rHip: -16 }] },
+  // standing on the right foot only: body and raised leg form one long line
+  'single-leg-deadlift': { frames: [null, { torso: 94, rHip: 92, lHip: -6, lSh: 92, rSh: 92 }] },
+  'hip-hinge': { frames: [HANDS_ON_HIPS, { ...HANDS_ON_HIPS, torso: 70, lHip: 90, rHip: 90, lKnee: 22, rKnee: 22 }] },
   // knees wide, palms together at the chest with the elbows inside the knees
   garland: { frames: [null, { lHipX: 35, rHipX: 35, lHipTw: 30, rHipTw: 30, lSh: 35, rSh: 35, lEl: 110, rEl: 110, lShX: 15, rShX: 15 }], reach: [null, PALMS] },
   // hands on the low back (the heels are out of reach of this trunk's arch)
   // thighs upright with the hips over the knees, toes tucked; hands on the low back
+  // starts kneeling tall (weight over the knees), toes tucked throughout
   camel: {
-    frames: [null, { ...HANDS_ON_HIPS, lSh: -25, rSh: -25, lAnk: 50, rAnk: 50, rot: -6 }],
-    contacts: [['rKnee', 'rToe'], ['rKnee', 'lKnee', 'rToe', 'lToe']],
+    frames: [{ lAnk: 50, rAnk: 50 }, { ...HANDS_ON_HIPS, lSh: -25, rSh: -25, lAnk: 50, rAnk: 50, rot: -6 }],
+    contacts: [['rKnee', 'lKnee', 'rToe', 'lToe'], ['rKnee', 'lKnee', 'rToe', 'lToe']],
   },
+  // a clearly rounded back (cat) and a clearly dipped one (cow)
+  'cat-cow': { frames: [{ spine: 38, head: 32 }, { spine: -30, head: -32 }] },
   // sole against the standing thigh, palms together overhead
   tree: { reach: [null, [{ hand: 'L', from: 'L_Foot', to: 'R_Thigh', d: 30 }, ...PALMS]] },
   // fold with fingertips by the feet, then a flat back with hands on the shins
   'half-lift': {
     reach: [
       [{ hand: 'L', to: 'L_Foot', d: 12 }, { hand: 'R', to: 'R_Foot', d: 12 }],
-      [{ hand: 'L', to: 'L_Calf', d: 20 }, { hand: 'R', to: 'R_Calf', d: 20 }],
+      [{ hand: 'L', to: 'L_Calf', d: 24 }, { hand: 'R', to: 'R_Calf', d: 24 }],
     ],
+    // flat back, gaze forward, a soft bend in the knees
+    frames: [null, { spine: -8, head: -28, lKnee: 14, rKnee: 14 }],
   },
   'happy-baby': { frames: [ARMS_DOWN, null], touch: [HANDS, null], reach: [null, ON_FEET] },
   'rolling-ball': { reach: both(ON_SHINS, 2) },
@@ -189,7 +208,10 @@ export const FIX3D: Record<string, Fix3D> = {
   crunch: { touch: [HANDS, null] },
   'roll-up': { touch: [HANDS, null, null, null] },
   'db-floor-press': { touch: [['lElbow', 'rElbow'], null] },
-  locust: { frames: [{ lShX: 10, rShX: 10 }, null], touch: [HANDS, null] },
+  // chest, arms and legs all lift clear of the mat
+  locust: { frames: [{ lShX: 10, rShX: 10 }, { spine: -30, head: -8, lSh: -20, rSh: -20, lHip: -16, rHip: -16 }], touch: [HANDS, null] },
+  // straight arms, chest forward and open, thighs off the floor on the tops of the feet
+  'up-dog': { frames: [null, { torso: 66, spine: -45, head: -18 }] },
   superman: { touch: [HANDS, null] },
   // chest higher, arms straighter, hands flat under the shoulders
   cobra: { frames: [null, { spine: -60, head: -14, lSh: -12, rSh: -12, lEl: 80, rEl: 80, lWr: 35, rWr: 35 }], touch: [HANDS, HANDS] },
@@ -223,7 +245,10 @@ export function for3D(anim: Anim): Anim {
     view: f.view ?? anim.view,
     anchor: f.anchor ?? anim.anchor,
     frames,
-    contacts: f.contacts ?? (f.replace ? undefined : anim.contacts),
+    // a null entry keeps the move's own contacts for that keyframe
+    contacts: f.contacts
+      ? f.contacts.map((c, i) => c ?? (f.replace ? null : anim.contacts?.[i] ?? null))
+      : f.replace ? undefined : anim.contacts,
     touch: f.touch,
     reach: f.reach,
     hop: f.hop,
