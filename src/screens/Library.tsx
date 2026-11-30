@@ -104,7 +104,13 @@ export function Library({ prefs, onPrefs, onBack }: { prefs: Prefs; onPrefs: (p:
                   )}
                   {pat && <span className="lib-pat">{pat}</span>}
                 </span>
-                <strong>{m.name}</strong>
+                <strong>
+                  {(() => {
+                    const Icon = CAT_ICON[m.cat]
+                    return <Icon size={13} strokeWidth={2.4} aria-label={CAT_META[m.cat].label} />
+                  })()}
+                  {m.name}
+                </strong>
               </button>
             )
           })}
