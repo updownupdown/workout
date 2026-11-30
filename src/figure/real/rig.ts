@@ -362,6 +362,8 @@ export class Driver {
       .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), st.yaw))
     this.root.position.set(0, 0, 0)
     this.root.updateMatrixWorld(true)
+    // A knee only bends one way: never past straight.
+    if (view === 'side' && (p.lKnee < 0 || p.rKnee < 0)) p = { ...p, lKnee: Math.max(0, p.lKnee), rKnee: Math.max(0, p.rKnee) }
     const th = segAngles(solve(p, view))
     // Deep hip flexion (child's pose, down dog, squats): tip the pelvis toward
     // the thighs, as a real pelvis does, so the hip skin is not folded 150°.
@@ -434,7 +436,9 @@ export class Driver {
     const dt = knee.clone().sub(hip).normalize()
     const ds = ankle.clone().sub(knee).normalize()
     const target = ds.clone().addScaledVector(dt, -ds.dot(dt)).multiplyScalar(-1)
-    const w = smooth(0.15, 0.6, target.length())
+    // Fully turned as soon as the knee is meaningfully bent: a part-turned leg
+    // bends the knee sideways, which no knee can do.
+    const w = smooth(0.02, 0.12, target.length())
     if (w <= 0) return
     target.normalize()
     const cap = F0.clone().applyQuaternion(thighTurn)
@@ -700,7 +704,15 @@ export class Driver {
         pos[k][i] = this.partCenter(c, new THREE.Vector3())
       })
     }
-    const planted = (k: number, i: number) => 1 - smooth(2, 4, gap[k][i])
+    // A part is planted when it is on the floor and not travelling over it:
+    // a foot swinging past the floor (mountain climbers) must not be pinned.
+    const speed = parts.map((_, k) =>
+      pos[k].map((_, i) => {
+        const a = pos[k][loop ? (i + N - 1) % N : Math.max(0, i - 1)], b = pos[k][loop ? (i + 1) % N : Math.min(N - 1, i + 1)]
+        return Math.hypot(b.x - a.x, b.z - a.z) / 2
+      }),
+    )
+    const planted = (k: number, i: number) => (1 - smooth(2, 4, gap[k][i])) * (1 - smooth(1, 2.5, speed[k][i]))
     // 1. body drift: least squares on the frame-to-frame motion of planted parts
     const prev = (i: number) => (loop ? (i + N - 1) % N : i - 1)
     const drift = [0, 1].map((ax) => {
@@ -736,7 +748,15 @@ export class Driver {
           }
           d[i] = num / den
         }
-      return d
+      // a few light smoothing passes: the drift must never step between
+      // samples (a whole-body jerk reads as a twitch)
+      let out = d
+      for (let pass = 0; pass < 3; pass++)
+        out = out.map((_, i) => {
+          const at = (j: number) => out[loop ? (j + N) % N : Math.min(N - 1, Math.max(0, j))]
+          return (at(i - 1) + 2 * at(i) + at(i + 1)) / 4
+        })
+      return out
     })
     // 2. where each planted hand / foot should stay: the mean of its planted stretch
     const reach: Record<'lHand' | 'rHand' | 'lFoot' | 'rFoot', THREE.Vector3[]> = { lHand: [], rHand: [], lFoot: [], rFoot: [] }
@@ -778,6 +798,19 @@ export class Driver {
           }
         }
       }
+    }
+    // Smooth each reach over the samples too, so a hand or foot settling onto
+    // the floor eases into place instead of being snapped there.
+    for (const end of ['lHand', 'rHand', 'lFoot', 'rFoot'] as const) {
+      const r = reach[end]
+      if (!r.some(Boolean)) continue
+      let cur = Array.from({ length: N }, (_, i) => r[i]?.clone() ?? new THREE.Vector3())
+      for (let pass = 0; pass < 3; pass++)
+        cur = cur.map((_, i) => {
+          const at = (j: number) => cur[loop ? (j + N) % N : Math.min(N - 1, Math.max(0, j))]
+          return at(i - 1).clone().add(at(i).clone().multiplyScalar(2)).add(at(i + 1)).multiplyScalar(0.25)
+        })
+      reach[end] = cur
     }
     this.sampleRot = null
     const out: Pins = { loop, n: N, drift, reach, rot }
@@ -826,7 +859,7 @@ export class Driver {
         const x2 = Math.max(-25, Math.min(25, x1 - (g1 * (x1 - x0)) / (g1 - g0)))
         ;(x0 = x1), (g0 = g1), (x1 = x2), (g1 = g(x2))
       }
-      return Math.abs(g1) < 1.5 ? x1 : 0
+      return Math.abs(g1) < 1.5 ? x1 : NaN
     }
     const keyRot = new Map<string, number>()
     const out = new Array(N).fill(0)
@@ -846,13 +879,36 @@ export class Driver {
         if (!keyRot.has(id)) keyRot.set(id, levelRot(c.poses[k], pair, 0))
         return keyRot.get(id)!
       }
-      const base = key(k0) * (1 - e) + key(k1) * e
+      const r0 = key(k0), r1 = key(k1)
+      if (Number.isNaN(r0) || Number.isNaN(r1)) continue
+      const base = r0 * (1 - e) + r1 * e
       const p = poseAt(c, u, 1)
-      last = levelRot(p, pair, last)
+      const r = levelRot(p, pair, last)
+      if (Number.isNaN(r)) {
+        // no level solution here: fill it in from the neighbours below
+        out[i] = NaN
+        continue
+      }
+      last = r
       out[i] = last - base
       if (Math.abs(out[i]) > 0.05) any = true
     }
-    return any ? out : null
+    if (!any) return null
+    // Fill failed samples from their neighbours, then smooth lightly so the
+    // correction never steps from one sample to the next.
+    for (let i = 0; i < N; i++) {
+      if (!Number.isNaN(out[i])) continue
+      let a = i, b = i
+      while (a > 0 && Number.isNaN(out[a])) a--
+      while (b < N - 1 && Number.isNaN(out[b])) b++
+      const va = Number.isNaN(out[a]) ? 0 : out[a], vb = Number.isNaN(out[b]) ? 0 : out[b]
+      out[i] = b === a ? 0 : va + ((vb - va) * (i - a)) / (b - a)
+    }
+    const sm = out.map((_, i) => {
+      const at = (j: number) => out[loop ? (j + N) % N : Math.min(N - 1, Math.max(0, j))]
+      return (at(i - 1) + 2 * at(i) + at(i + 1)) / 4
+    })
+    return sm
   }
 
   private applyPins(P: Pins, u: number) {
@@ -871,40 +927,83 @@ export class Driver {
       const e = new THREE.Vector3()
       if (e0) e.addScaledVector(e0, 1 - a)
       if (e1) e.addScaledVector(e1, a)
-      if (e.lengthSq() < 0.04) continue
+      if (e.lengthSq() < 1e-6) continue
       const S = end[0] === 'l' ? 'L' : 'R'
       const arm = end.endsWith('Hand')
-      this.reachIK(this.bone(`${S}_${arm ? 'UpperArm' : 'Thigh'}`), this.bone(`${S}_${arm ? 'Forearm' : 'Calf'}`), this.bone(`${S}_${arm ? 'Hand' : 'Foot'}`), e)
+      this.reachIK(this.bone(`${S}_${arm ? 'UpperArm' : 'Thigh'}`), this.bone(`${S}_${arm ? 'Forearm' : 'Calf'}`), this.bone(`${S}_${arm ? 'Hand' : 'Foot'}`), e, `${S}_${arm ? 'UpperArm' : 'Thigh'}`)
     }
   }
 
   /** Two-bone IK: move the end joint by `delta` (world), keeping the limb's bend plane and the end's orientation. */
-  private reachIK(upper: THREE.Bone, lower: THREE.Bone, end: THREE.Bone, delta: THREE.Vector3) {
+  private reachIK(upper: THREE.Bone, lower: THREE.Bone, end: THREE.Bone, delta: THREE.Vector3, key: string) {
     const S = upper.getWorldPosition(new THREE.Vector3())
     const E = lower.getWorldPosition(new THREE.Vector3())
     const W = end.getWorldPosition(new THREE.Vector3())
     const qEnd = end.getWorldQuaternion(new THREE.Quaternion())
     const la = E.distanceTo(S)
     const lb = W.distanceTo(E)
-    const T = W.clone().add(delta)
-    const st = T.clone().sub(S)
-    const d = Math.min(la + lb - 0.05, Math.max(Math.abs(la - lb) + 0.05, st.length()))
-    const dir = st.normalize()
-    // keep the elbow / knee on the side it bends to now
-    const perp = E.clone().sub(S)
-    perp.addScaledVector(dir, -perp.dot(dir))
-    if (perp.lengthSq() < 1e-4) return
-    perp.normalize()
-    const cosA = (la * la + d * d - lb * lb) / (2 * la * d)
-    const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA))
-    const E2 = S.clone().addScaledVector(dir, la * cosA).addScaledVector(perp, la * sinA)
-    const q1 = new THREE.Quaternion().setFromUnitVectors(E.clone().sub(S).normalize(), E2.clone().sub(S).normalize())
+    // Bend the elbow / knee the only way the joint hinges: about its
+    // anatomical axis (carried by the upper bone), never by where the joint
+    // happens to sit now. A nearly straight limb has no reliable "current
+    // side", and following it let knees flip backwards and twitch.
+    const axis = this.hingeAxis(key).applyQuaternion(upper.getWorldQuaternion(new THREE.Quaternion()))
+    // Where the joint goes for an end point at X (two-bone solution).
+    const jointFor = (X: THREE.Vector3) => {
+      const st = X.clone().sub(S)
+      const d = Math.min(la + lb - 0.05, Math.max(Math.abs(la - lb) + 0.05, st.length()))
+      const dir = st.normalize()
+      const perp = dir.clone().cross(axis)
+      if (perp.lengthSq() < 1e-6) return null
+      perp.normalize()
+      const cosA = (la * la + d * d - lb * lb) / (2 * la * d)
+      const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA))
+      return S.clone().addScaledVector(dir, la * cosA).addScaledVector(perp, la * sinA)
+    }
+    // Apply only the change between the solution for the current end point
+    // and the one for the target, so a zero reach leaves the limb exactly as
+    // posed (no jump when a reach fades in or out).
+    const J0 = jointFor(W), J1 = jointFor(W.clone().add(delta))
+    if (!J0 || !J1) return
+    const q1 = new THREE.Quaternion().setFromUnitVectors(J0.sub(S).normalize(), J1.sub(S).normalize())
     this.setWorldQuat(upper, q1.multiply(upper.getWorldQuaternion(new THREE.Quaternion())))
+    this.root.updateMatrixWorld(true)
+    const E2 = lower.getWorldPosition(new THREE.Vector3())
     const Wn = end.getWorldPosition(new THREE.Vector3())
-    const T2 = S.clone().addScaledVector(dir, d)
-    const q2 = new THREE.Quaternion().setFromUnitVectors(Wn.sub(E2).normalize(), T2.sub(E2).normalize())
+    const T = W.clone().add(delta)
+    const q2 = new THREE.Quaternion().setFromUnitVectors(Wn.sub(E2).normalize(), T.sub(E2).normalize())
     this.setWorldQuat(lower, q2.multiply(lower.getWorldQuaternion(new THREE.Quaternion())))
     this.setWorldQuat(end, qEnd)
+  }
+
+  private hinges = new Map<string, THREE.Vector3>()
+  /**
+   * The hinge axis of the elbow or knee below an upper arm or thigh, in that
+   * bone's own frame: found once from a neutral pose with the joint bent.
+   * For a limb A-B-C bent the anatomical way, (B-A) x (C-B) is the axis.
+   */
+  private hingeAxis(key: string) {
+    const upper = this.bone(key)
+    let ax = this.hinges.get(key)
+    if (!ax) {
+      const cur = this.cur
+      const S = key[0]
+      const leg = key.endsWith('Thigh')
+      const keep = new Map<THREE.Bone, THREE.Quaternion>()
+      this.root.traverse((o) => { if ((o as THREE.Bone).isBone) keep.set(o as THREE.Bone, (o as THREE.Bone).quaternion.clone()) })
+      const rp = this.root.position.clone(), rq = this.root.quaternion.clone()
+      this.pose({ ...NEUTRAL, lKnee: 60, rKnee: 60, lEl: 60, rEl: 60 }, 'side')
+      this.root.updateMatrixWorld(true)
+      const lower = this.bone(`${S}_${leg ? 'Calf' : 'Forearm'}`), end = this.bone(`${S}_${leg ? 'Foot' : 'Hand'}`)
+      const A = upper.getWorldPosition(new THREE.Vector3()), B = lower.getWorldPosition(new THREE.Vector3()), C = end.getWorldPosition(new THREE.Vector3())
+      ax = B.clone().sub(A).cross(C.clone().sub(B)).normalize().applyQuaternion(upper.getWorldQuaternion(new THREE.Quaternion()).invert())
+      this.hinges.set(key, ax)
+      keep.forEach((q, b) => b.quaternion.copy(q))
+      this.root.position.copy(rp)
+      this.root.quaternion.copy(rq)
+      this.root.updateMatrixWorld(true)
+      this.cur = cur
+    }
+    return ax.clone()
   }
 
   private gripping = false
@@ -991,17 +1090,23 @@ export class Driver {
       // the floor) or the whole arm down until the palm rests on the floor.
       this.skin()
       const lift = this.minY(this.parts.get(S === 'L' ? 'lHand' : 'rHand') ?? []) - this.floorY
-      if (lift < 0.3) continue
+      // Blend the two pivots by the elbow's height rather than switching
+      // between them, and fade the swing in with its lever: a hard switch made
+      // hands jump as the elbow crossed the threshold.
       const elbow = this.bone(`${S}_Forearm`)
-      const pivot = elbow.getWorldPosition(new THREE.Vector3()).y - this.floorY < 12 ? elbow : this.bone(`${S}_UpperArm`)
-      const P = pivot.getWorldPosition(new THREE.Vector3())
-      const v = hand.getWorldPosition(new THREE.Vector3()).sub(P)
-      const vh = new THREE.Vector3(v.x, 0, v.z)
-      const h = vh.length()
-      if (h < 8) continue
-      const axis = vh.clone().cross(new THREE.Vector3(0, 1, 0)).normalize()
-      const ang = -Math.min(Math.min(lift, 8) * w, h * 0.5) / h
-      this.setWorldQuat(pivot, new THREE.Quaternion().setFromAxisAngle(axis, ang).multiply(pivot.getWorldQuaternion(new THREE.Quaternion())))
+      const kElbow = 1 - smooth(9, 15, elbow.getWorldPosition(new THREE.Vector3()).y - this.floorY)
+      const drop = Math.min(smooth(0, 1.5, lift) * Math.min(lift, 8), 8) * w
+      for (const [pivot, k] of [[elbow, kElbow], [this.bone(`${S}_UpperArm`), 1 - kElbow]] as const) {
+        if (k < 0.01) continue
+        const P = pivot.getWorldPosition(new THREE.Vector3())
+        const v = hand.getWorldPosition(new THREE.Vector3()).sub(P)
+        const vh = new THREE.Vector3(v.x, 0, v.z)
+        const h = vh.length()
+        if (h < 1) continue
+        const axis = vh.clone().cross(new THREE.Vector3(0, 1, 0)).normalize()
+        const ang = (-Math.min(drop, h * 0.5) / h) * k * smooth(4, 10, h)
+        this.setWorldQuat(pivot, new THREE.Quaternion().setFromAxisAngle(axis, ang).multiply(pivot.getWorldQuaternion(new THREE.Quaternion())))
+      }
       this.setWorldQuat(hand, flat)
     }
     return moved

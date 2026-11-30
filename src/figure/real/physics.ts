@@ -94,10 +94,10 @@ export interface Measure {
 // Joint ranges in the pose data's own conventions (degrees).
 const LIMITS: Partial<Record<keyof Pose, [number, number]>> = {
   spine: [-65, 50], head: [-50, 60],
-  lEl: [-6, 155], rEl: [-6, 155], lKnee: [-6, 160], rKnee: [-6, 160],
+  lEl: [-4, 155], rEl: [-4, 155], lKnee: [0, 160], rKnee: [0, 160],
   lWr: [-90, 100], rWr: [-90, 100], lAnk: [-40, 95], rAnk: [-40, 95],
   lSh: [-95, 192], rSh: [-95, 192], lHip: [-50, 165], rHip: [-50, 165],
-  lShX: [-45, 110], rShX: [-45, 110], lHipX: [-30, 75], rHipX: [-30, 75],
+  lShX: [-45, 135], rShX: [-45, 135], lHipX: [-30, 75], rHipX: [-30, 75],
   lShTw: [-90, 90], rShTw: [-90, 90], // the twist turns the whole posed leg about the thigh, so a cross-legged
   // seat (abducted, flexed, turned out) needs more than the anatomical range
   lHipTw: [-90, 90], rHipTw: [-90, 90],

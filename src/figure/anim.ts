@@ -43,6 +43,12 @@ export interface Anim {
   reach?: (Reach[] | null | undefined)[]
   /** Loop whose last frame equals the first (e.g. +360°): no wrap-around segment. */
   closed?: boolean
+  /**
+   * Flow through the keyframes without stopping at each one (a smooth
+   * Catmull-Rom curve, e.g. arm circles). By default each segment eases in
+   * and out, which suits there-and-back moves.
+   */
+  spline?: boolean
   /** Pose the "breathing" idle subtly modulates while holding. */
   breathe?: boolean
 }
@@ -147,16 +153,41 @@ export function poseAt(c: Compiled, t: number, tempo: number): Pose {
     const w = weights[s] / total
     if (u <= acc + w || s === segs - 1) {
       const local = w === 0 ? 1 : (u - acc) / w
-      return lerpPose(poses[s], poses[(s + 1) % poses.length], ease(Math.min(1, Math.max(0, local))))
+      const n = poses.length
+      if (anim.spline && anim.mode === 'loop') {
+        // closed loops repeat the first frame at the end: skip the duplicate
+        const m = anim.closed ? n - 1 : n
+        const at = (k: number) => poses[((k % m) + m) % m]
+        return splinePose(at(s - 1), at(s), at(s + 1), at(s + 2), Math.min(1, Math.max(0, local)))
+      }
+      return lerpPose(poses[s], poses[(s + 1) % n], ease(Math.min(1, Math.max(0, local))))
     }
     acc += w
   }
   return poses[0]
 }
 
+/** Catmull-Rom through four poses, between b and c. */
+function splinePose(a: Pose, b: Pose, c: Pose, d: Pose, t: number): Pose {
+  const out = { ...b }
+  const t2 = t * t, t3 = t2 * t
+  for (const k of Object.keys(b) as (keyof Pose)[]) {
+    const p0 = a[k], p1 = b[k], p2 = c[k], p3 = d[k]
+    if (typeof p1 !== 'number') continue
+    ;(out[k] as number) = 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (3 * p1 - p0 - 3 * p2 + p3) * t3)
+  }
+  return out
+}
+
 function breathe(p: Pose, t: number, anim: Anim): Pose {
   if (anim.breathe === false) return p
   // ~5 s breathing cycle: tiny lift of the chest and arms.
-  const b = Math.sin((t / 5) * Math.PI * 2) * 0.5 + 0.5
-  return { ...p, head: p.head - b * 1.5, lSh: p.lSh + b * 2, rSh: p.rSh + b * 2, torso: p.torso - b * 0.6 }
+  // (starts at rest, so arriving in a hold doesn't jump)
+  const b = 0.5 - Math.cos((t / 5) * Math.PI * 2) * 0.5
+  // Arms resting on the floor stay put (lifting them makes the planted hands
+  // and elbows shuffle).
+  const k = anim.contacts?.length ?? 0
+  const last = [...(anim.contacts?.[k - 1] ?? []), ...(anim.touch?.[anim.touch.length - 1] ?? [])]
+  const arms = last.some((c) => /Hand|Elbow/.test(c)) ? 0 : 2
+  return { ...p, head: p.head - b * 1.5, lSh: p.lSh + b * arms, rSh: p.rSh + b * arms, torso: p.torso - b * 0.6 }
 }
