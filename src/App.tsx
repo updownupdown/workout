@@ -11,6 +11,7 @@ import { presetSettings, Preset } from './engine/presets'
 import { setChimes } from './engine/cues'
 import { usePrefs, useSettings } from './store'
 import { useRecents, useSaved } from './recent'
+import { UpdatePrompt } from './ui/UpdatePrompt'
 
 type Screen = 'home' | 'build' | 'preview' | 'play' | 'done' | 'library'
 
@@ -115,81 +116,90 @@ export function App() {
     setScreen('play')
   }
 
-  if (screen === 'preview' && session)
+  const view = (() => {
+    if (screen === 'preview' && session)
+      return (
+        <Preview
+          session={session}
+          prefs={prefs}
+          title={sessionTitle(session.settings)}
+          onPrefs={setPrefs}
+          onChange={setSession}
+          onShuffle={() => setSession(generate(session.settings, prefs))}
+          onBack={() => setScreen(previewFrom)}
+          onStart={start}
+          {...saveProps!}
+        />
+      )
+    if (screen === 'play' && session)
+      return (
+        <Player
+          session={session}
+          sound={settings.chimes}
+          onSound={(v) => setSettings({ ...settings, chimes: v })}
+          onExit={() => setScreen('preview')}
+          onDone={() => setScreen('done')}
+        />
+      )
+    if (screen === 'done' && session)
+      return (
+        <Done
+          session={session}
+          title={sessionTitle(session.settings)}
+          onAgain={() => setScreen('play')}
+          onNew={() => {
+            setSession(generate(session.settings, prefs))
+            setScreen('preview')
+          }}
+          onHome={() => setScreen('home')}
+          {...saveProps!}
+        />
+      )
+    if (screen === 'build')
+      return (
+        <Build
+          settings={settings}
+          onSettings={setSettings}
+          onBack={() => setScreen('home')}
+          onPreview={() => build()}
+          onStart={() => {
+            const s = generate(settings, prefs)
+            setSession(s)
+            setPreviewFrom('build')
+            addRecent({
+              code: encodeSession(s),
+              label: sessionTitle(s.settings),
+              secs: s.totalSecs,
+              moves: new Set(s.steps.map((x) => x.move.id)).size,
+            })
+            setScreen('play')
+          }}
+        />
+      )
+    if (screen === 'library')
+      return <Library prefs={prefs} onPrefs={setPrefs} onBack={() => setScreen('home')} />
     return (
-      <Preview
-        session={session}
-        prefs={prefs}
-        title={sessionTitle(session.settings)}
-        onPrefs={setPrefs}
-        onChange={setSession}
-        onShuffle={() => setSession(generate(session.settings, prefs))}
-        onBack={() => setScreen(previewFrom)}
-        onStart={start}
-        {...saveProps!}
-      />
-    )
-  if (screen === 'play' && session)
-    return (
-      <Player
-        session={session}
-        sound={settings.chimes}
-        onSound={(v) => setSettings({ ...settings, chimes: v })}
-        onExit={() => setScreen('preview')}
-        onDone={() => setScreen('done')}
-      />
-    )
-  if (screen === 'done' && session)
-    return (
-      <Done
-        session={session}
-        title={sessionTitle(session.settings)}
-        onAgain={() => setScreen('play')}
-        onNew={() => {
-          setSession(generate(session.settings, prefs))
-          setScreen('preview')
-        }}
-        onHome={() => setScreen('home')}
-        {...saveProps!}
-      />
-    )
-  if (screen === 'build')
-    return (
-      <Build
+      <Home
         settings={settings}
+        prefs={prefs}
+        recents={recents}
+        saved={saved}
         onSettings={setSettings}
-        onBack={() => setScreen('home')}
-        onPreview={() => build()}
-        onStart={() => {
-          const s = generate(settings, prefs)
-          setSession(s)
-          setPreviewFrom('build')
-          addRecent({
-            code: encodeSession(s),
-            label: sessionTitle(s.settings),
-            secs: s.totalSecs,
-            moves: new Set(s.steps.map((x) => x.move.id)).size,
-          })
-          setScreen('play')
-        }}
+        onPrefs={setPrefs}
+        onCustom={openCustom}
+        onPreset={quickStart}
+        onOpenCode={openCode}
+        onClearRecents={clearRecents}
+        onRemoveSaved={remove}
+        onLibrary={() => setScreen('library')}
       />
     )
-  if (screen === 'library')
-    return <Library prefs={prefs} onPrefs={setPrefs} onBack={() => setScreen('home')} />
+  })()
+
   return (
-    <Home
-      settings={settings}
-      prefs={prefs}
-      recents={recents}
-      saved={saved}
-      onSettings={setSettings}
-      onPrefs={setPrefs}
-      onCustom={openCustom}
-      onPreset={quickStart}
-      onOpenCode={openCode}
-      onClearRecents={clearRecents}
-      onRemoveSaved={remove}
-      onLibrary={() => setScreen('library')}
-    />
+    <>
+      {view}
+      <UpdatePrompt hold={screen === 'play'} />
+    </>
   )
 }
