@@ -1,8 +1,7 @@
-import { Cable, ListChecks, Play, ChevronLeft, Clock, Dumbbell, Flame, Flower2, Footprints, Gauge, Leaf, Monitor, Moon, PersonStanding, Scale, Shield, Sparkles, Sunrise, Target as TargetIcon, Waves, X, type LucideIcon } from 'lucide-react'
+import { Cable, ListChecks, Play, ChevronLeft, Clock, Dumbbell, Flame, Flower2, Footprints, Gauge, Leaf, Monitor, Moon, PersonStanding, Scale, Shield, Sunrise, Target as TargetIcon, Waves, type LucideIcon } from 'lucide-react'
 import { FocusMode, Intensity, Settings, Target } from '../engine/generator'
-import { THEMES, THEME_BY_ID } from '../engine/themes'
 import { Field } from '../ui/Pills'
-import { Checks, Segmented, Tiles } from '../ui/Choice'
+import { Checks, Segmented } from '../ui/Choice'
 
 interface Props {
   settings: Settings
@@ -36,13 +35,9 @@ export const THEME_ICONS: Record<string, LucideIcon> = {
   core: Flame, strength: Dumbbell, band: Cable, wind: Moon,
 }
 
-/** The custom session builder. */
+/** The custom session builder. Themes live on Home as quick sessions. */
 export function Build({ settings, onSettings, onBack, onPreview, onStart }: Props) {
   const set = (p: Partial<Settings>) => onSettings({ ...settings, ...p })
-  const pickTheme = (id: string) => {
-    if (id === '' || settings.theme === id) return set({ theme: null })
-    set({ ...THEME_BY_ID[id].set, theme: id })
-  }
 
   return (
     <main className="screen home build-screen">
@@ -55,26 +50,6 @@ export function Build({ settings, onSettings, onBack, onPreview, onStart }: Prop
       </header>
 
       <div className="build">
-        <Field
-          label="Theme"
-          icon={Sparkles}
-          aside={
-            settings.theme && (
-              <button className="clear-btn" onClick={() => set({ theme: null })}>
-                <X size={14} />
-                Clear
-              </button>
-            )
-          }
-        >
-          <Tiles
-            label="Theme"
-            options={THEMES.map((t) => ({ id: t.id, label: t.label, icon: THEME_ICONS[t.id] ?? Sparkles }))}
-            value={settings.theme ?? null}
-            onPick={pickTheme}
-          />
-        </Field>
-
         <Field label="Duration" icon={Clock}>
           <Segmented
             label="Duration"

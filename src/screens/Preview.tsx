@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Bookmark, ArrowLeftRight, ChevronLeft, Clock, Gauge, Layers, Moon, Play, RefreshCw, Repeat, Share2, Shuffle, Sunrise, Wind, Zap, Flower } from 'lucide-react'
+import { Bookmark, ArrowLeftRight, ChevronLeft, Moon, Play, RefreshCw, Repeat, Share2, Shuffle, Sunrise, Wind, Zap, Flower } from 'lucide-react'
 import { Block, encodeSession, Prefs, readyOf, Session, Step, swapMove } from '../engine/generator'
 import { shareSession } from '../recent'
 import { Cover } from '../figure/Cover'
@@ -8,6 +8,7 @@ import { fmtDur, stepLabel } from './format'
 import { MoveSheet } from '../ui/MoveSheet'
 import { SaveSheet } from '../ui/SaveSheet'
 import { CatTag } from '../ui/CatTag'
+import { Mix, TypeMix } from '../ui/TypeMix'
 
 interface Props {
   session: Session
@@ -23,26 +24,27 @@ interface Props {
   onUnsave: () => void
 }
 
-const BLOCK: Record<Block, { label: string; icon: typeof Wind }> = {
-  open: { label: 'Arrive', icon: Wind },
-  warm: { label: 'Warm up', icon: Sunrise },
-  main: { label: 'Main set', icon: Zap },
-  cool: { label: 'Cool down', icon: Flower },
-  close: { label: 'Rest', icon: Moon },
+const BLOCK: Record<Block, { label: string; short: string; icon: typeof Wind }> = {
+  open: { label: 'Arrive', short: 'Arrive', icon: Wind },
+  warm: { label: 'Warm up', short: 'Warm', icon: Sunrise },
+  main: { label: 'Main set', short: 'Main set', icon: Zap },
+  cool: { label: 'Cool down', short: 'Cool', icon: Flower },
+  close: { label: 'Rest', short: 'Rest', icon: Moon },
 }
 
 const INTENSITY_LABEL = { gentle: 'Gentle', steady: 'Steady', strong: 'Strong' }
 
 /** Group steps into blocks, collapsing sided pairs into one row. */
 function groupSteps(steps: Step[], ready: number) {
-  const out: { block: Block; round?: number; secs: number; items: { step: Step; sided: boolean }[] }[] = []
+  const out: { block: Block; round?: number; secs: number; mix: Mix; items: { step: Step; sided: boolean }[] }[] = []
   for (const st of steps) {
     let g = out[out.length - 1]
     if (!g || g.block !== st.block || g.round !== st.round) {
-      g = { block: st.block, round: st.round, secs: 0, items: [] }
+      g = { block: st.block, round: st.round, secs: 0, mix: {}, items: [] }
       out.push(g)
     }
     g.secs += st.secs + ready
+    g.mix[st.move.cat] = (g.mix[st.move.cat] ?? 0) + st.secs
     if (st.side === 'left') continue
     g.items.push({ step: st, sided: !!st.side })
   }
@@ -92,18 +94,35 @@ export function Preview({ session, prefs, title, onPrefs, onChange, onShuffle, o
         </div>
       </header>
 
-      <p className="summary">
-        <span><Clock size={16} /> {fmtDur(session.totalSecs)}</span>
-        <span><Layers size={16} /> {moveCount} moves</span>
-        <span><Gauge size={16} /> {INTENSITY_LABEL[session.settings.intensity]}</span>
-      </p>
+      <div className="shape">
+        <p className="shape-facts">
+          <span>{fmtDur(session.totalSecs)}</span>
+          <span>{moveCount} moves</span>
+          <span>{INTENSITY_LABEL[session.settings.intensity]}</span>
+        </p>
+        {/* The session's blocks to scale, coloured by move type. Tap one to jump to it. */}
+        <div className="shape-strip">
+          {groups.map((g, gi) => (
+            <button
+              key={gi}
+              className="shape-seg"
+              style={{ flexGrow: g.secs }}
+              aria-label={`${BLOCK[g.block].label}${g.round ? ` round ${g.round}` : ''}, ${fmtDur(g.secs)}`}
+              onClick={() => document.getElementById(`blk-${gi}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            >
+              <TypeMix mix={g.mix} />
+              <small>{(!g.round || g.round === 1) && (g.secs / session.totalSecs) * 340 >= BLOCK[g.block].short.length * 7.5 + 4 ? BLOCK[g.block].short : ''}</small>
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div className="timeline">
         {groups.map((g, gi) => {
           const B = BLOCK[g.block]
           const firstRound = !g.round || g.round === 1
           return (
-            <section key={gi} className={`tl-group ${firstRound ? '' : 'repeat'}`}>
+            <section key={gi} id={`blk-${gi}`} className={`tl-group ${firstRound ? '' : 'repeat'}`}>
               <h3>
                 <span className="tl-icon">
                   <B.icon size={14} />
@@ -125,7 +144,7 @@ export function Preview({ session, prefs, title, onPrefs, onChange, onShuffle, o
                     <div key={step.key} className="tl-row" style={{ ['--c' as string]: c.color }}>
                       <button className="tl-main" onClick={() => setOpen({ move: step.move, block: step.block, swappable })}>
                         <span className="thumb">
-                          <Cover id={step.move.id} />
+                          <Cover id={step.move.id} tight />
                         </span>
                         <span className="tl-text">
                           <strong>

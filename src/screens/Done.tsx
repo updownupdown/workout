@@ -1,10 +1,10 @@
 import { lazy, Suspense, useState } from 'react'
-import { Bookmark, Clock, Home as HomeIcon, Layers, RotateCcw, Share2, Sparkles } from 'lucide-react'
+import { Bookmark, RotateCcw, Share2, Sparkles, X } from 'lucide-react'
 import { encodeSession, Session } from '../engine/generator'
 import { shareSession } from '../recent'
 import { Cover } from '../figure/Cover'
-import { CAT_META, MOVE_BY_ID } from '../data/moves'
-import { CAT_ICON } from '../ui/icons'
+import { Category, CAT_META, MOVE_BY_ID } from '../data/moves'
+import { sessionMix, TypeMix } from '../ui/TypeMix'
 import { fmtDur } from './format'
 import { SaveSheet } from '../ui/SaveSheet'
 
@@ -25,10 +25,14 @@ export function Done({ session, title, onAgain, onNew, onHome, savedName, onSave
   const [saving, setSaving] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const ids = [...new Set(session.steps.map((s) => s.move.id))]
-  const cats = [...new Set(session.steps.map((s) => s.move.cat))]
+  const mix = sessionMix(session)
+  const cats = (Object.keys(mix) as Category[]).sort((a, b) => mix[b]! - mix[a]!)
   const rest = MOVE_BY_ID['savasana']
   return (
     <main className="screen done">
+      <button className="icon-btn done-close" onClick={onHome} aria-label="Home">
+        <X size={20} />
+      </button>
       <div className="done-stage">
         <Suspense fallback={<Cover id={rest.id} eager />}>
           <FigureReal anim={rest.anim} tempo={rest.tempo} orbit={false} fallback={<Cover id={rest.id} eager />} />
@@ -37,32 +41,31 @@ export function Done({ session, title, onAgain, onNew, onHome, savedName, onSave
       <div className="done-copy">
         <p className="eyebrow">Session complete</p>
         <h1>That's a wrap.</h1>
-        <p className="muted">Take a moment before you get up.</p>
+        <p className="muted">{fmtDur(session.totalSecs)} · {ids.length} moves</p>
       </div>
-      <p className="summary">
-        <span><Clock size={16} /> {fmtDur(session.totalSecs)}</span>
-        <span><Layers size={16} /> {ids.length} moves</span>
-      </p>
-      <div className="cat-row">
-        {cats.map((c) => {
-          const Icon = CAT_ICON[c]
-          return (
-            <span key={c} className="chip" style={{ ['--c' as string]: CAT_META[c].color }}>
-              <Icon size={13} strokeWidth={2.4} /> {CAT_META[c].label}
-            </span>
-          )
-        })}
+      {/* Where the time went, by move type. */}
+      <div className="done-mix">
+        <TypeMix mix={mix} className="tall" />
+        <ul className="mix-legend">
+          {cats.map((c) => (
+            <li key={c}>
+              <i style={{ background: CAT_META[c].color }} />
+              {CAT_META[c].label}
+              <span>{Math.max(1, Math.round(mix[c]! / 60))} min</span>
+            </li>
+          ))}
+        </ul>
       </div>
       <div className="done-actions">
         <button className="cta" onClick={onNew}>
           <Sparkles size={19} /> New session
         </button>
-        <div className="btn-pair">
+        <div className="btn-trio">
           <button className={`ghost-btn ${savedName ? 'is-saved' : ''}`} onClick={() => (savedName ? onUnsave() : setSaving(true))} aria-pressed={!!savedName}>
-            <Bookmark size={17} fill={savedName ? 'currentColor' : 'none'} /> {savedName ? 'Saved' : 'Save'}
+            <Bookmark size={18} fill={savedName ? 'currentColor' : 'none'} /> {savedName ? 'Saved' : 'Save'}
           </button>
           <button className="ghost-btn" onClick={onAgain}>
-            <RotateCcw size={17} /> Repeat
+            <RotateCcw size={18} /> Repeat
           </button>
           <button
             className="ghost-btn"
@@ -71,10 +74,7 @@ export function Done({ session, title, onAgain, onNew, onHome, savedName, onSave
               setNote(r === 'copied' ? 'Link copied' : r === 'failed' ? 'Could not share' : null)
             }}
           >
-            <Share2 size={17} /> {note ?? 'Share'}
-          </button>
-          <button className="ghost-btn" onClick={onHome}>
-            <HomeIcon size={17} /> Home
+            <Share2 size={18} /> {note ?? 'Share'}
           </button>
         </div>
       </div>

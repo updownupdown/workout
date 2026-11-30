@@ -21,6 +21,7 @@ export const PRESETS: Preset[] = [
   { id: 'desk', label: 'Desk reset', minutes: 10, theme: 'desk' },
   { id: 'post-run', label: 'Post-run', minutes: 15, theme: 'post-run' },
   { id: 'back', label: 'Back care', minutes: 15, theme: 'back' },
+  { id: 'band', label: 'Band workout', minutes: 20, theme: 'band' },
   { id: 'wind', label: 'Wind down', minutes: 15, theme: 'wind' },
 ]
 
