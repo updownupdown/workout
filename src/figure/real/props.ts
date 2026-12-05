@@ -110,14 +110,116 @@ export class Props {
   private stirrup(d: Driver, s: 'l' | 'r') {
     const { ball, up, side, fwd } = this.footFrame(d, s)
     const pts: THREE.Vector3[] = []
-    const half = 4.6
-    const below = 3.4
+    const half = 5.4
+    const below = 3.6
     for (let i = 0; i <= 8; i++) {
       const a = Math.PI / 2 - (i / 8) * Math.PI // +90° (side edge) .. -90° (other edge)
       const lift = Math.abs(Math.sin(a)) > 0.99 ? 1.2 : 0
       pts.push(ball.clone().addScaledVector(side, Math.sin(a) * half).addScaledVector(up, -Math.cos(a) * below + lift))
     }
     return { pts, fwd }
+  }
+
+  /** Clothed exterior body capsules used to keep every resistance band outside the body. */
+  private bodyCapsules(d: Driver) {
+    const pos = (n: string) => d.bone(n).getWorldPosition(new THREE.Vector3())
+    const head = pos('Head')
+    const nose = pos('MNose')
+    const hDir = nose.clone().sub(head)
+    if (hDir.lengthSq() > 1e-4) hDir.normalize()
+    else hDir.set(0, 0, 1)
+    const pelvis = pos('Pelvis')
+    const spine1 = pos('Spine1')
+    const spine2 = pos('Spine2')
+    const neck = pos('Neck')
+    const up = neck.clone().sub(pelvis).normalize()
+    const headTop = head.clone().addScaledVector(up, 11)
+    const headBot = head.clone().addScaledVector(up, -3)
+    return [
+      { id: 'pelvis', a: pelvis, b: spine1, r: 15.0 },
+      { id: 'chest', a: spine1, b: neck, r: 14.5 },
+      { id: 'upperChest', a: spine2, b: neck, r: 14.8 },
+      { id: 'head', a: headBot, b: headTop, r: 12.2 },
+      { id: 'lThigh', a: pos('L_Thigh'), b: pos('L_Calf'), r: 11.2 },
+      { id: 'rThigh', a: pos('R_Thigh'), b: pos('R_Calf'), r: 11.2 },
+      { id: 'lCalf', a: pos('L_Calf'), b: pos('L_Foot'), r: 9.0 },
+      { id: 'rCalf', a: pos('R_Calf'), b: pos('R_Foot'), r: 9.0 },
+      { id: 'lUpperArm', a: pos('L_UpperArm'), b: pos('L_Forearm'), r: 6.5 },
+      { id: 'rUpperArm', a: pos('R_UpperArm'), b: pos('R_Forearm'), r: 6.5 },
+      { id: 'lForearm', a: pos('L_Forearm'), b: pos('L_Hand'), r: 6.2 },
+      { id: 'rForearm', a: pos('R_Forearm'), b: pos('R_Hand'), r: 6.2 },
+    ]
+  }
+
+  /**
+   * Route a band strand from p0 to p1 smoothly around the exterior of all body
+   * capsules, biased toward an anatomically outward direction so strands stay
+   * clearly outside the body without popping sides.
+   */
+  private routeOutside(
+    p0: THREE.Vector3,
+    p1: THREE.Vector3,
+    caps: { id: string; a: THREE.Vector3; b: THREE.Vector3; r: number }[],
+    bias: THREE.Vector3,
+    skipStart?: string,
+    skipEnd?: string,
+    n = 10,
+  ) {
+    const pts = this.line(p0, p1, n)
+    const ab = new THREE.Vector3()
+    const q = new THREE.Vector3()
+    const v = new THREE.Vector3()
+    const pushDir = new THREE.Vector3()
+    const margin = 1.4
+    const smoothstep = (e0: number, e1: number, x: number) => {
+      const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)))
+      return t * t * (3 - 2 * t)
+    }
+    const pushPass = () => {
+      for (let i = 1; i < n; i++) {
+        const u = i / n
+        const P = pts[i]
+        for (const cap of caps) {
+          let scale = 1
+          if (cap.id === skipStart) scale = smoothstep(0.06, 0.3, u)
+          else if (cap.id === skipEnd) scale = smoothstep(0.06, 0.3, 1 - u)
+          if (scale <= 0.01) continue
+          ab.subVectors(cap.b, cap.a)
+          const L2 = ab.lengthSq()
+          const s = L2 > 1e-6 ? Math.min(1, Math.max(0, P.clone().sub(cap.a).dot(ab) / L2)) : 0
+          q.copy(cap.a).addScaledVector(ab, s)
+          v.subVectors(P, q)
+          const dist = v.length()
+          const R = cap.r * scale + margin
+          if (dist < R) {
+            if (dist < 1e-4) {
+              pushDir.copy(bias)
+            } else {
+              pushDir.copy(v).divideScalar(dist)
+              // If the point fell on the interior side of a limb/torso, steer it
+              // around the exterior side along `bias` instead of pushing inward.
+              const align = pushDir.dot(bias)
+              if (align < 0.25) {
+                pushDir.addScaledVector(bias, 1.4 - align)
+              }
+            }
+            if (pushDir.lengthSq() < 1e-6) pushDir.set(0, 1, 0)
+            pushDir.normalize()
+            P.copy(q).addScaledVector(pushDir, R)
+          }
+        }
+      }
+    }
+    for (let it = 0; it < 4; it++) {
+      pushPass()
+      if (it < 3) {
+        for (let i = 1; i < n; i++) {
+          _m.copy(pts[i - 1]).add(pts[i + 1]).multiplyScalar(0.5)
+          pts[i].lerp(_m, 0.32)
+        }
+      }
+    }
+    return pts
   }
 
   private material(i: number) {
@@ -166,23 +268,6 @@ export class Props {
   /** Points from a to b, split so a tapering strip can narrow smoothly. */
   private line(a: THREE.Vector3, b: THREE.Vector3, n = 4) {
     return [...Array(n + 1).keys()].map((i) => a.clone().lerp(b, i / n))
-  }
-
-  /** Smooth quadratic Bezier from a to b via control point ctrl. */
-  private curve(a: THREE.Vector3, ctrl: THREE.Vector3, b: THREE.Vector3, n = 6) {
-    const pts: THREE.Vector3[] = []
-    for (let i = 0; i <= n; i++) {
-      const t = i / n
-      const u = 1 - t
-      pts.push(
-        new THREE.Vector3(
-          u * u * a.x + 2 * u * t * ctrl.x + t * t * b.x,
-          u * u * a.y + 2 * u * t * ctrl.y + t * t * b.y,
-          u * u * a.z + 2 * u * t * ctrl.z + t * t * b.z,
-        ),
-      )
-    }
-    return pts
   }
 
   /** Measure current band lengths (for pre-sampling rest lengths across a move). */
@@ -304,12 +389,28 @@ export class Props {
     }
     let k = 0
     if (eff.band === 'thighs') {
-      // a loop just above the knees, round both thighs
+      // a loop just above the knees, hugging cleanly outside both thighs (including loose pants)
       const ring: THREE.Vector3[] = []
       const ctr = (S: 'L' | 'R') => {
         const h = d.bone(`${S}_Thigh`).getWorldPosition(new THREE.Vector3())
         const kn = d.bone(`${S}_Calf`).getWorldPosition(new THREE.Vector3())
-        return { c: h.lerp(kn, 0.78), ax: kn.clone().sub(d.bone(`${S}_Thigh`).getWorldPosition(new THREE.Vector3())).normalize() }
+        const ax = kn.clone().sub(h).normalize()
+        const c = h.clone().lerp(kn, 0.78)
+        // Measure the actual exterior mesh radius around the band slice so it never sinks into pants.
+        const dists: number[] = []
+        const tmp = new THREE.Vector3()
+        for (const [mi, idx] of d.sample) {
+          d.vtx(mi, idx, tmp)
+          const rel = tmp.sub(c)
+          const along = rel.dot(ax)
+          if (Math.abs(along) > 6) continue
+          rel.addScaledVector(ax, -along)
+          const rad = rel.length()
+          if (rad < 16) dists.push(rad)
+        }
+        dists.sort((x, y) => x - y)
+        const meshR = dists.length ? dists[Math.floor(dists.length * 0.95)] : 9.6
+        return { c, ax, r: Math.max(10.0, Math.min(12.4, meshR + 0.8)) }
       }
       const L = ctr('L')
       const R = ctr('R')
@@ -318,22 +419,35 @@ export class Props {
       const gap = across.length()
       across.addScaledVector(ax, -across.dot(ax)).normalize()
       const fwd = ax.clone().cross(across).normalize()
-      const r = 7.6
       // right half-circle round the right thigh, left half round the left
       for (let i = 0; i <= 8; i++) {
         const t = -Math.PI / 2 + (i / 8) * Math.PI
-        ring.push(R.c.clone().addScaledVector(across, Math.cos(t) * r).addScaledVector(fwd, Math.sin(t) * r))
+        ring.push(R.c.clone().addScaledVector(across, Math.cos(t) * R.r).addScaledVector(fwd, Math.sin(t) * R.r))
       }
       for (let i = 0; i <= 8; i++) {
         const t = Math.PI / 2 + (i / 8) * Math.PI
-        ring.push(L.c.clone().addScaledVector(across, Math.cos(t) * r).addScaledVector(fwd, Math.sin(t) * r))
+        ring.push(L.c.clone().addScaledVector(across, Math.cos(t) * L.r).addScaledVector(fwd, Math.sin(t) * L.r))
       }
       const mat = this.tint(0, gap)
       for (let i = 0; i < ring.length; i++) this.seg(k++, ring[i], ring[(i + 1) % ring.length], mat, ax)
-    } else {
+    } else if (Array.isArray(eff.band) && eff.band.length) {
       // Ends on a foot wrap round it. All hands on the same foot share one
       // band: with one hand it loops under the foot and back to that hand,
       // with two it runs hand, under the foot, other hand.
+      const caps = this.bodyCapsules(d)
+      const pelvisP = d.bone('Pelvis').getWorldPosition(new THREE.Vector3())
+      const neckP = d.bone('Neck').getWorldPosition(new THREE.Vector3())
+      const bodyUp = neckP.clone().sub(pelvisP).normalize()
+      const bodyRight = d.bone('R_Thigh').getWorldPosition(new THREE.Vector3())
+        .sub(d.bone('L_Thigh').getWorldPosition(new THREE.Vector3()))
+      if (bodyRight.lengthSq() > 1e-4) bodyRight.normalize()
+      else bodyRight.set(1, 0, 0)
+      const chestFwd = d.bone('MNose').getWorldPosition(new THREE.Vector3())
+        .sub(d.bone('Head').getWorldPosition(new THREE.Vector3()))
+      chestFwd.addScaledVector(bodyUp, -chestFwd.dot(bodyUp))
+      if (chestFwd.lengthSq() > 1e-4) chestFwd.normalize()
+      else chestFwd.set(0, 0, 1)
+
       const feet = new Map<'l' | 'r', BandPoint[]>()
       const plain: [BandPoint, BandPoint][] = []
       for (const [p, q] of this.pairs(eff, pose, flip)) {
@@ -356,63 +470,47 @@ export class Props {
         if (ends[1] && a.distanceTo(pts[0]) + b.distanceTo(pts[8]) > a.distanceTo(pts[8]) + b.distanceTo(pts[0])) pts.reverse()
         const len = a.distanceTo(pts[0]) + b.distanceTo(pts[8])
         const mat = this.tint(band++, len)
-        // Deflect the band slightly around the opposite knee if a quadruped kickback runs through it
-        const clearLeg = (p0: THREE.Vector3, p1: THREE.Vector3) => {
-          const opp = s === 'r' ? 'L' : 'R'
-          const knee = d.bone(`${opp}_Calf`).getWorldPosition(new THREE.Vector3())
-          const hip = d.bone(`${opp}_Thigh`).getWorldPosition(new THREE.Vector3())
-          const midKnee = knee.clone().lerp(hip, 0.45)
-          const ab = p1.clone().sub(p0)
-          const L2 = ab.lengthSq()
-          if (L2 < 1) return this.line(p0, p1)
-          const t = Math.min(0.85, Math.max(0.15, midKnee.clone().sub(p0).dot(ab) / L2))
-          const closest = p0.clone().addScaledVector(ab, t)
-          const dist = closest.distanceTo(midKnee)
-          if (dist < 15 && midKnee.y < Math.max(p0.y, p1.y)) {
-            const away = closest.clone().sub(midKnee)
-            // push laterally toward the working side (+z for right, -z for left in side view)
-            const sideSign = s === 'r' ? 1 : -1
-            if (away.lengthSq() < 1) away.set(0, 0, sideSign)
-            else away.z = Math.abs(away.z) * sideSign + sideSign * 8
-            away.normalize()
-            const ctrl = closest.clone().addScaledVector(away, 17 - dist)
-            return this.curve(p0, ctrl, p1, 6)
+        const outSide = bodyRight.clone().multiplyScalar(s === 'r' ? 1 : -1)
+        const biasFor = (handPt: BandPoint, handPos: THREE.Vector3, strandIdx: 0 | 1) => {
+          const sameSide = handPt[0] === s
+          if (!sameSide) {
+            // Cross-body (e.g. quadruped kickback): route cleanly around the outside of the standing knee on the hand's side.
+            const handOut = bodyRight.clone().multiplyScalar(handPt[0] === 'r' ? 1 : -1)
+            return handOut.multiplyScalar(1.0).addScaledVector(Y, -0.25).normalize()
           }
-          return this.line(p0, p1)
+          if (handPos.y > neckP.y - 12 && bodyUp.y > 0.7) {
+            // Overhead press: route cleanly outside the leg, hip, shoulder, and arm — never across torso/face.
+            const spread = strandIdx === 0 ? 0.35 : -0.15
+            return outSide.clone().multiplyScalar(1.0).addScaledVector(chestFwd, spread).normalize()
+          }
+          if (bodyUp.y < 0.7 || Math.hypot(pts[0].x - pelvisP.x, pts[0].z - pelvisP.z) > 45) {
+            // Seated row / supine leg press / hamstring stretch: keep clearly above and outside the legs.
+            return outSide.clone().multiplyScalar(0.75).addScaledVector(Y, 0.7).normalize()
+          }
+          // Standing curls / deadlifts / lateral raises: route outside-front of legs and forearms.
+          return outSide.clone().multiplyScalar(0.85).addScaledVector(chestFwd, 0.55).normalize()
         }
-        k = this.strip(k, clearLeg(pts[0], a), mat, fwd, BAND_W_HAND)
+        const footCalf = `${s}Calf`
+        const end0Forearm = /Hand$/.test(ends[0]) ? `${ends[0][0]}Forearm` : undefined
+        const end1Pt = ends[1] ?? ends[0]
+        const end1Forearm = /Hand$/.test(end1Pt) ? `${end1Pt[0]}Forearm` : undefined
+        const strand0 = this.routeOutside(pts[0], a, caps, biasFor(ends[0], a, 0), footCalf, end0Forearm, 10)
+        const strand1 = this.routeOutside(pts[8], b, caps, biasFor(end1Pt, b, 1), footCalf, end1Forearm, 10)
+        k = this.strip(k, strand0, mat, fwd, BAND_W_HAND)
         k = this.strip(k, pts, mat, fwd)
-        k = this.strip(k, clearLeg(pts[8], b), mat, fwd, BAND_W_HAND)
+        k = this.strip(k, strand1, mat, fwd, BAND_W_HAND)
       }
       for (const [p, q] of plain) {
-        const a = this.point(d, p, _a)
-        const b = this.point(d, q, _b)
+        const a = this.point(d, p, _a).clone()
+        const b = this.point(d, q, _b).clone()
         const mat = this.tint(band++, a.distanceTo(b))
         const across = /Hand$/.test(p) ? this.grip(d, p === 'lHand' ? 'L' : 'R', _m).clone() : Y
-        const mid = a.clone().lerp(b, 0.5)
-        // If a hand-to-hand band passes through the upper chest/neck (band pull-apart),
-        // bow it slightly forward in front of the sternum.
-        if (/Hand$/.test(p) && /Hand$/.test(q)) {
-          const chest = d.bone('Spine2').getWorldPosition(new THREE.Vector3()).lerp(d.bone('Neck').getWorldPosition(new THREE.Vector3()), 0.5)
-          const nose = d.bone('MNose').getWorldPosition(new THREE.Vector3()).sub(d.bone('Head').getWorldPosition(new THREE.Vector3()))
-          nose.y = 0
-          if (nose.lengthSq() > 1e-4) {
-            nose.normalize()
-            const toMid = mid.clone().sub(chest)
-            const fwdDist = toMid.dot(nose)
-            const vertDist = Math.abs(mid.y - chest.y)
-            if (fwdDist < 13 && vertDist < 24) {
-              const ctrl = mid.clone().addScaledVector(nose, 14 - fwdDist)
-              const pts = this.curve(a, ctrl, b, 6)
-              const half = Math.floor(pts.length / 2)
-              k = this.strip(k, pts.slice(0, half + 1).reverse(), mat, across, BAND_W_HAND)
-              k = this.strip(k, pts.slice(half), mat, across, BAND_W_HAND)
-              continue
-            }
-          }
-        }
-        k = this.strip(k, this.line(mid, a, 3), mat, across, BAND_W_HAND)
-        k = this.strip(k, this.line(mid, b, 3), mat, across, BAND_W_HAND)
+        const skipA = /Hand$/.test(p) ? `${p[0]}Forearm` : undefined
+        const skipB = /Hand$/.test(q) ? `${q[0]}Forearm` : undefined
+        const pts = this.routeOutside(a, b, caps, chestFwd, skipA, skipB, 10)
+        const half = Math.floor(pts.length / 2)
+        k = this.strip(k, pts.slice(0, half + 1).reverse(), mat, across, BAND_W_HAND)
+        k = this.strip(k, pts.slice(half), mat, across, BAND_W_HAND)
       }
     }
     for (; k < this.segs.length; k++) this.segs[k].visible = false

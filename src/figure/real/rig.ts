@@ -390,24 +390,53 @@ export class Driver {
     for (const S of ['L', 'R'] as const) this.bone(`${S}_Clavicle`).quaternion.copy(st.clav[S])
     this.root.updateMatrixWorld(true)
 
-    // Shoulders: lift the collarbones as the arms go overhead (scapulohumeral
-    // rhythm), plus gentle chest/clavicle rise on hold breathing.
+    // Shoulders: 2-DOF scapulohumeral rhythm (elevation/depression + protraction/retraction)
+    // so the shoulder girdle moves naturally with the arms (arm circles, raises, rows, presses),
+    // plus subtle clavicle rise during hold breathing.
     const spine2 = this.bone('Spine2').getWorldPosition(new THREE.Vector3())
     const bodyUp = this.bone('Neck').getWorldPosition(new THREE.Vector3()).sub(spine2).normalize()
+    const F0 = view === 'side' ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1)
+    const chestFwd = F0.clone().applyQuaternion(turn('Spine2'))
     for (const S of ['L', 'R'] as const) {
       const sh = S === 'L' ? p.lSh : p.rSh
-      const lift = smooth(60, 175, sh) * (0.32 + CLAV_DROP) + breath * 0.035
-      if (lift <= 0) continue
+      const shX = S === 'L' ? p.lShX : p.rShX
       const clav = this.bone(`${S}_Clavicle`)
       const a = clav.getWorldPosition(new THREE.Vector3())
       const d = this.bone(`${S}_UpperArm`).getWorldPosition(new THREE.Vector3()).sub(a).normalize()
-      const axis = d.cross(bodyUp).normalize()
-      _q2.setFromAxisAngle(axis, lift).multiply(clav.getWorldQuaternion(_p2))
-      this.setWorldQuat(clav, _q2)
+      // Effective elevation angle above neutral hanging arm (works in both front and side views)
+      const elevAng = view === 'front' ? sh : Math.max(sh, shX)
+      const lift =
+        smooth(20, 175, elevAng) * (0.36 + CLAV_DROP) -
+        smooth(35, -35, elevAng) * 0.07 +
+        breath * 0.035
+      // Protraction (+ toward chestFwd) / Retraction (- squeezing shoulder blades back)
+      let proAng = 0
+      if (view === 'front') {
+        proAng = shX
+      } else {
+        const fwdReach = Math.sin((Math.max(-60, Math.min(180, sh)) * Math.PI) / 180)
+        const wideAbduct = smooth(30, 80, shX)
+        proAng = sh < -5 ? sh * 0.7 : fwdReach * 28 * (1 - wideAbduct) - wideAbduct * 28
+      }
+      const pro = Math.max(-1, Math.min(1, proAng / 45)) * 0.24
+      let qClav = clav.getWorldQuaternion(_p2).clone()
+      if (Math.abs(lift) > 1e-4) {
+        const axisElev = d.clone().cross(bodyUp)
+        if (axisElev.lengthSq() > 1e-6) {
+          axisElev.normalize()
+          qClav.premultiply(_q2.setFromAxisAngle(axisElev, lift))
+        }
+      }
+      if (Math.abs(pro) > 1e-4) {
+        const axisPro = d.clone().cross(chestFwd)
+        if (axisPro.lengthSq() > 1e-6) {
+          axisPro.normalize()
+          qClav.premultiply(_q2.setFromAxisAngle(axisPro, pro))
+        }
+      }
+      this.setWorldQuat(clav, qClav)
     }
 
-    const F0 = view === 'side' ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1)
-    const chestFwd = F0.clone().applyQuaternion(turn('Spine2'))
     const shoulderRight = this.bone('R_UpperArm').getWorldPosition(new THREE.Vector3())
       .sub(this.bone('L_UpperArm').getWorldPosition(new THREE.Vector3())).normalize()
     for (const S of ['L', 'R'] as const) {
@@ -680,15 +709,16 @@ export class Driver {
     let acc = 0, s = 0
     for (; s < segs - 1 && u > acc + w[s] / total; s++) acc += w[s] / total
     const idxs = n === 1 ? [0] : [s, (s + 1) % n]
+    const grip = gripsWith(c.anim)
     for (const k of idxs) {
       const list = [...(contacts?.[k] ?? []), ...(touch?.[k] ?? [])]
       const pose = c.poses[k]
       const symArms = view === 'side' && Math.abs(pose.lSh - pose.rSh) < 10 && Math.abs(pose.lEl - pose.rEl) < 10
       for (const name of list) {
-        if (name === 'lHand') {
+        if (name === 'lHand' || (!grip && name === 'lElbow')) {
           out.add(flip ? 'R' : 'L')
           if (symArms) out.add(flip ? 'L' : 'R')
-        } else if (name === 'rHand') {
+        } else if (name === 'rHand' || (!grip && name === 'rElbow')) {
           out.add(flip ? 'L' : 'R')
           if (symArms) out.add(flip ? 'R' : 'L')
         }
@@ -1160,14 +1190,29 @@ export class Driver {
         ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI)
         : new THREE.Quaternion().setFromUnitVectors(n, down)
       q.slerp(new THREE.Quaternion(), 1 - w)
-      const flat = q.multiply(qh)
+      const flat = q.clone().multiply(qh)
+      // Share axial twist with the forearm so flattening a vertical hand (forearm plank) doesn't wring the wrist.
+      const elbow = this.bone(`${S}_Forearm`)
+      const fAxis = hand.getWorldPosition(new THREE.Vector3()).sub(elbow.getWorldPosition(new THREE.Vector3()))
+      if (fAxis.lengthSq() > 1e-4) {
+        fAxis.normalize()
+        const nProj = n.clone().addScaledVector(fAxis, -n.dot(fAxis))
+        const dProj = down.clone().addScaledVector(fAxis, -down.dot(fAxis))
+        if (nProj.lengthSq() > 0.04 && dProj.lengthSq() > 0.04) {
+          nProj.normalize()
+          dProj.normalize()
+          const twistAng = Math.atan2(new THREE.Vector3().crossVectors(nProj, dProj).dot(fAxis), nProj.dot(dProj)) * w * 0.55
+          if (Math.abs(twistAng) > 0.02) {
+            this.setWorldQuat(elbow, new THREE.Quaternion().setFromAxisAngle(fAxis, twistAng).multiply(elbow.getWorldQuaternion(new THREE.Quaternion())))
+          }
+        }
+      }
       this.setWorldQuat(hand, flat)
       moved = true
       // A palm laid flat about a high wrist floats: swing the forearm (elbow on
       // the floor) or the whole arm down until the palm rests on the floor.
       this.skin()
       const lift = this.minY(this.parts.get(S === 'L' ? 'lHand' : 'rHand') ?? []) - this.floorY
-      const elbow = this.bone(`${S}_Forearm`)
       const kElbow = 1 - smooth(9, 15, elbow.getWorldPosition(new THREE.Vector3()).y - this.floorY)
       const drop = Math.min(smooth(0, 1.5, lift) * Math.min(lift, 8), 8) * w
       for (const [pivot, k] of [[elbow, kElbow], [this.bone(`${S}_UpperArm`), 1 - kElbow]] as const) {

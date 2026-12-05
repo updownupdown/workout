@@ -183,17 +183,32 @@ async (id) => {
     if (i > 0) maxRotJump = Math.max(maxRotJump, Math.abs(pose.rot - comp.poses[i - 1].rot))
   }
 
-  // 2. Full-cycle animation smoothness & planted-contact slide (24 samples)
+  // 2. Full-cycle animation smoothness, persistent-contact float, mid-cycle clipping & slide (24 samples)
   const N = 24
   const bones = ['Pelvis', 'Spine2', 'Head', 'L_UpperArm', 'R_UpperArm', 'L_Forearm', 'R_Forearm', 'L_Thigh', 'R_Thigh', 'L_Calf', 'R_Calf']
   let prevQ = null, maxAngStep = 0, meanAngStep = 0, angSteps = 0
   const trackParts = ['lHeel', 'rHeel', 'lToe', 'rToe', 'lHand', 'rHand']
   let prevPos = null, prevOn = null, maxSlide = 0
+  let maxAnimFloat = 0, maxAnimClip = 0
+  // Contacts that stay declared on every keyframe (e.g. pelvis in supine core moves)
+  const allContacts = comp.poses.map((pose, i) => P.contactsFor(comp.anim, i, pose) ?? [])
+  const persistent = allContacts.length
+    ? allContacts[0].filter((c) => allContacts.every((list) => list.includes(c)))
+    : []
+  const allHolding = new Set(
+    (comp.anim.reach ?? []).flatMap((r) => (r ?? []).filter((x) => !x.from).map((x) => `${x.hand}.hand`)),
+  )
   const THREE = window.__THREE
-  const v = new THREE.Vector3()
   for (let i = 0; i < N; i++) {
     const t = anim.mode === 'loop' ? (i / N) * tempo : (i / (N - 1)) * tempo
     d.update(anim, t, tempo, false, true)
+    if (!comp.anim.hop?.length) {
+      for (const c of persistent) {
+        maxAnimFloat = Math.max(maxAnimFloat, d.partY(c) - d.floorY)
+      }
+    }
+    ph.holding = allHolding
+    for (const c of ph.clips()) maxAnimClip = Math.max(maxAnimClip, c.depth)
     const qs = bones.map((b) => d.bone(b).getWorldQuaternion(new THREE.Quaternion()))
     if (prevQ) {
       let stepMax = 0
@@ -225,7 +240,8 @@ async (id) => {
   return {
     id,
     maxFloat: +maxFloat.toFixed(1),
-    maxClip: +maxClip.toFixed(1),
+    maxAnimFloat: +maxAnimFloat.toFixed(1),
+    maxClip: +Math.max(maxClip, maxAnimClip).toFixed(1),
     maxBal: maxBal < -50 ? null : +maxBal.toFixed(1),
     limitCount,
     maxRotJump: +maxRotJump.toFixed(1),
@@ -257,22 +273,23 @@ def run_audit(ids, workers):
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(chunks)) as ex:
         for part in ex.map(audit_chunk, chunks):
             rows.extend(part)
-    rows.sort(key=lambda r: (-(r['limitCount'] * 50 + max(0, r['maxFloat'] - 2) * 5 + max(0, r['maxClip'] - 1) * 4 + max(0, (r['maxBal'] or -9) + 1) * 3), r['id']))
+    rows.sort(key=lambda r: (-(r['limitCount'] * 50 + max(0, max(r['maxFloat'], r['maxAnimFloat']) - 2) * 5 + max(0, r['maxClip'] - 1) * 4 + max(0, (r['maxBal'] or -9) + 1) * 3), r['id']))
     flagged = [
         r for r in rows
-        if r['limitCount'] > 0 or r['maxFloat'] > 2.5 or r['maxClip'] > 2.5 or (r['maxBal'] is not None and r['maxBal'] > 1.5) or r['spikeRatio'] > 3.5
+        if r['limitCount'] > 0 or r['maxFloat'] > 2.5 or r['maxAnimFloat'] > 3.5 or r['maxClip'] > 2.0 or (r['maxBal'] is not None and r['maxBal'] > 1.5) or r['spikeRatio'] > 3.5
     ]
     print(f'\n=== 3D AUDIT ({len(rows)} moves) ===')
     print(f'Joint limit violations: {sum(r["limitCount"] for r in rows)}')
-    print(f'Moves with float > 2.5cm: {sum(1 for r in rows if r["maxFloat"] > 2.5)}')
-    print(f'Moves with clip > 2.5cm:  {sum(1 for r in rows if r["maxClip"] > 2.5)}')
+    print(f'Moves with keyframe float > 2.5cm: {sum(1 for r in rows if r["maxFloat"] > 2.5)}')
+    print(f'Moves with anim-cycle float > 3.5cm: {sum(1 for r in rows if r["maxAnimFloat"] > 3.5)}')
+    print(f'Moves with clip > 2.0cm:  {sum(1 for r in rows if r["maxClip"] > 2.0)}')
     print(f'Moves with balance > 1.5cm: {sum(1 for r in rows if r["maxBal"] is not None and r["maxBal"] > 1.5)}')
     print(f'Moves with twitch spike > 3.5x: {sum(1 for r in rows if r["spikeRatio"] > 3.5)}')
     if flagged:
         print('\nTop flagged moves:')
-        for r in flagged[:30]:
+        for r in flagged[:35]:
             print(
-                f"  {r['id']:22s} lim={r['limitCount']} flt={r['maxFloat']:4.1f} clip={r['maxClip']:4.1f} "
+                f"  {r['id']:22s} lim={r['limitCount']} flt={r['maxFloat']:4.1f} aflt={r['maxAnimFloat']:4.1f} clip={r['maxClip']:4.1f} "
                 f"bal={str(r['maxBal']):>5s} rotJ={r['maxRotJump']:4.1f} slide={r['maxSlide']:4.1f} spike={r['spikeRatio']:4.2f} ({r['maxAngStep']}°)"
             )
     return rows

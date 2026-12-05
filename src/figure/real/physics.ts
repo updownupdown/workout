@@ -253,8 +253,14 @@ export class Physics {
         ds.push(p.distanceTo(a.clone().addScaledVector(ab, t)))
       }
       ds.sort((x, y) => x - y)
-      // the torso is wider than it is deep: use a low percentile so arms by the sides don't clip
-      const q = c.name === 'abdomen' || c.name === 'chest' ? 0.3 : 0.5
+      // the torso is wider than it is deep: use a low percentile so arms by the sides don't clip;
+      // thighs/calves wear loose pants so use a higher percentile to catch arm-through-leg clipping
+      const q =
+        c.name === 'abdomen' || c.name === 'chest'
+          ? 0.3
+          : c.name.endsWith('.thigh') || c.name.endsWith('.calf')
+            ? 0.58
+            : 0.5
       this.caps.push({ ...c, r: ds.length ? ds[Math.floor(ds.length * q)] : 4 })
     }
     return this.caps.map((c) => ({ name: c.name, r: +c.r.toFixed(1) }))
@@ -387,7 +393,7 @@ export class Physics {
         const g = this.reachGap(r)
         e += 2 * g * g
       }
-      for (const c of this.clips()) e += 2 * c.depth * c.depth
+      for (const c of this.clips()) e += 6 * c.depth * c.depth
       for (const l of limitErrors(p)) e += 4 * l.over * l.over
       for (const k of PARAMS) {
         const dk = p[k] - pose[k]

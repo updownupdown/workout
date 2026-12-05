@@ -96,21 +96,22 @@ export const FIX3D: Record<string, Fix3D> = {
   'star-jacks': { hop: [{ from: 0.04, to: 0.42, h: 7 }, { from: 0.54, to: 0.92, h: 7 }], balance: false },
   'squat-jump': { hop: [{ from: 0.3, to: 0.72, h: 14 }], balance: false, beats: [0.85, 1.15] },
 
-  // big, slow circles with straight arms out to the sides
+  // big, slow circles with straight arms out to the sides (2-DOF scapular rhythm drives shoulder blades)
   'arm-circles': {
     spline: true,
+    closed: true,
     view: 'front',
     anchor: 'pelvis',
     replace: [
-      { lSh: 130, rSh: 130, lShX: 0, rShX: 0 },
-      { lSh: 118, rSh: 118, lShX: 28, rShX: 28 },
-      { lSh: 90, rSh: 90, lShX: 40, rShX: 40 },
-      { lSh: 62, rSh: 62, lShX: 28, rShX: 28 },
-      { lSh: 50, rSh: 50, lShX: 0, rShX: 0 },
-      { lSh: 62, rSh: 62, lShX: -28, rShX: -28 },
-      { lSh: 90, rSh: 90, lShX: -40, rShX: -40 },
-      { lSh: 118, rSh: 118, lShX: -28, rShX: -28 },
-      { lSh: 130, rSh: 130, lShX: 0, rShX: 0 },
+      { lSh: 140, rSh: 140, lShX: 0, rShX: 0, lShTw: 14, rShTw: 14 },
+      { lSh: 126, rSh: 126, lShX: 34, rShX: 34, lShTw: 6, rShTw: 6 },
+      { lSh: 90, rSh: 90, lShX: 48, rShX: 48, lShTw: -6, rShTw: -6 },
+      { lSh: 56, rSh: 56, lShX: 34, rShX: 34, lShTw: -10, rShTw: -10 },
+      { lSh: 42, rSh: 42, lShX: 0, rShX: 0, lShTw: -4, rShTw: -4 },
+      { lSh: 56, rSh: 56, lShX: -34, rShX: -34, lShTw: 8, rShTw: 8 },
+      { lSh: 90, rSh: 90, lShX: -48, rShX: -48, lShTw: 16, rShTw: 16 },
+      { lSh: 126, rSh: 126, lShX: -34, rShX: -34, lShTw: 18, rShTw: 18 },
+      { lSh: 140, rSh: 140, lShX: 0, rShX: 0, lShTw: 14, rShTw: 14 },
     ],
   },
 
@@ -132,7 +133,13 @@ export const FIX3D: Record<string, Fix3D> = {
 
   // Forearm pronation/supination & natural strength tempo
   'db-press': { frames: [{ lPr: -100, rPr: -100 }, { lPr: -100, rPr: -100 }], beats: CON_ECC },
-  'band-press': { frames: [{ lPr: -100, rPr: -100 }, { lPr: -100, rPr: -100 }], beats: CON_ECC },
+  'band-press': {
+    frames: [
+      { lSh: 86, rSh: 86, lEl: 92, rEl: 92, lShX: 12, rShX: 12, lPr: -100, rPr: -100 },
+      { lSh: 158, rSh: 158, lEl: 8, rEl: 8, lShX: 8, rShX: 8, lPr: -100, rPr: -100 },
+    ],
+    beats: CON_ECC,
+  },
   'db-curl': { frames: [{ lPr: -85, rPr: -85 }, { lPr: -85, rPr: -85 }], beats: CON_ECC },
   'band-curl': { frames: [{ lPr: -85, rPr: -85 }, { lPr: -85, rPr: -85 }], beats: CON_ECC },
   'db-hammer-curl': { beats: CON_ECC },
@@ -182,30 +189,30 @@ export const FIX3D: Record<string, Fix3D> = {
   plank: {
     replace: [
       { torso: 78, head: -10, lSh: 78, rSh: 78, lWr: 90, rWr: 90, lHip: 78, rHip: 78, lKnee: 90, rKnee: 90, lAnk: 90, rAnk: 90 },
-      { torso: 84, head: -10, lSh: 84, rSh: 80, lEl: 18, rEl: 90, lWr: 90, rWr: 0, lHip: 84, rHip: 84, lKnee: 90, rKnee: 90, lAnk: 90, rAnk: 90 },
-      { torso: 88, head: -10, lSh: 84, rSh: 84, lEl: 90, rEl: 90, lWr: 0, rWr: 0, lHip: 88, rHip: 88, lKnee: 90, rKnee: 90, lAnk: 90, rAnk: 90 },
-      { torso: 80, lSh: 80, rSh: 80, lEl: 90, rEl: 90, lAnk: 5, rAnk: 5 },
+      { torso: 84, head: -10, lSh: 84, rSh: 80, lEl: 18, rEl: 90, lWr: 90, rWr: 0, rPr: 85, lHip: 84, rHip: 84, lKnee: 90, rKnee: 90, lAnk: 90, rAnk: 90 },
+      { torso: 88, head: -10, lSh: 84, rSh: 84, lEl: 90, rEl: 90, lWr: 0, rWr: 0, lPr: 85, rPr: 85, lHip: 88, rHip: 88, lKnee: 90, rKnee: 90, lAnk: 90, rAnk: 90 },
+      { torso: 80, lSh: 80, rSh: 80, lEl: 90, rEl: 90, lPr: 85, rPr: 85, lAnk: 5, rAnk: 5 },
     ],
     contacts: [
       ['lHand', 'rHand', 'lKnee', 'rKnee', 'lToe', 'rToe'],
-      ['lHand', 'rElbow', 'lKnee', 'rKnee', 'lToe', 'rToe'],
-      ['lElbow', 'rElbow', 'lKnee', 'rKnee', 'lToe', 'rToe'],
-      ['lElbow', 'rElbow', 'lToe', 'rToe'],
+      ['lHand', 'rElbow', 'rHand', 'lKnee', 'rKnee', 'lToe', 'rToe'],
+      ['lElbow', 'rElbow', 'lHand', 'rHand', 'lKnee', 'rKnee', 'lToe', 'rToe'],
+      ['lElbow', 'rElbow', 'lHand', 'rHand', 'lToe', 'rToe'],
     ],
   },
   // One-arm-at-a-time plank up-down sequence instead of simultaneous levitation
   'plank-up-down': {
     replace: [
-      { torso: 80, lSh: 80, rSh: 80, lEl: 90, rEl: 90, lAnk: 5, rAnk: 5 },
-      { torso: 76, lSh: 80, rSh: 74, lEl: 90, rEl: 16, lWr: 0, rWr: 90, lAnk: 5, rAnk: 5 },
+      { torso: 80, lSh: 80, rSh: 80, lEl: 90, rEl: 90, lPr: 85, rPr: 85, lAnk: 5, rAnk: 5 },
+      { torso: 76, lSh: 80, rSh: 74, lEl: 90, rEl: 16, lWr: 0, lPr: 85, rWr: 90, lAnk: 5, rAnk: 5 },
       { torso: 69, lSh: 69, rSh: 69, lEl: 0, rEl: 0, lWr: 90, rWr: 90, lAnk: 5, rAnk: 5 },
-      { torso: 76, lSh: 74, rSh: 80, lEl: 16, rEl: 90, lWr: 90, rWr: 0, lAnk: 5, rAnk: 5 },
+      { torso: 76, lSh: 74, rSh: 80, lEl: 16, rEl: 90, lWr: 90, rWr: 0, rPr: 85, lAnk: 5, rAnk: 5 },
     ],
     contacts: [
-      ['lElbow', 'rElbow', 'lToe', 'rToe'],
-      ['lElbow', 'rHand', 'lToe', 'rToe'],
+      ['lElbow', 'rElbow', 'lHand', 'rHand', 'lToe', 'rToe'],
+      ['lElbow', 'lHand', 'rHand', 'lToe', 'rToe'],
       ['lHand', 'rHand', 'lToe', 'rToe'],
-      ['lHand', 'rElbow', 'lToe', 'rToe'],
+      ['lHand', 'rElbow', 'rHand', 'lToe', 'rToe'],
     ],
   },
   // Alternating left and right shoulder taps in a stable wide-foot plank
@@ -365,7 +372,7 @@ export const FIX3D: Record<string, Fix3D> = {
   // Lizard: both hands flat inside front foot, front hip opens out slightly
   lizard: {
     frames: [
-      null,
+      { rHipX: 16, rHipTw: 12, rShX: -8, lShX: -2 },
       {
         torso: 66, spine: 4, head: -14,
         rHip: 142, rKnee: 112, rHipX: 26, rHipTw: 18, rAnk: 0,
@@ -414,8 +421,8 @@ export const FIX3D: Record<string, Fix3D> = {
   // Happy baby: knees wide toward armpits, shins vertical, hands holding outer feet
   'happy-baby': {
     frames: [
-      ARMS_DOWN,
-      { torso: -90, lHip: 132, rHip: 132, lHipX: 38, rHipX: 38, lHipTw: 24, rHipTw: 24, lKnee: 86, rKnee: 86, lAnk: -10, rAnk: -10, lSh: 94, rSh: 94, lShX: 28, rShX: 28, lEl: 16, rEl: 16 },
+      { ...ARMS_DOWN, lShX: 26, rShX: 26, lHipX: 16, rHipX: 16 },
+      { torso: -90, lHip: 132, rHip: 132, lHipX: 38, rHipX: 38, lHipTw: 24, rHipTw: 24, lKnee: 86, rKnee: 86, lAnk: -10, rAnk: -10, lSh: 94, rSh: 94, lShX: 32, rShX: 32, lEl: 16, rEl: 16 },
     ],
     touch: [HANDS, null],
     reach: [null, ON_FEET],
@@ -426,15 +433,15 @@ export const FIX3D: Record<string, Fix3D> = {
 
   // hands behind the head: elbows out to the sides
   'good-morning': { frames: both(HANDS_BEHIND_HEAD, 2), reach: both(ON_HEAD, 2), beats: ECC_CON },
-  // Bicycle crunch: keep legs lifted off the mat (balance: false prevents dropping them to floor)
+  // Bicycle crunch: keep pelvis/low back grounded and extended heel cleanly off the mat
   bicycle: {
     spline: true,
     balance: false,
     frames: [
-      { ...HANDS_BEHIND_HEAD, spine: 34, head: 10, twist: -34, rHip: 108, rKnee: 108, lHip: 26, lKnee: 4, lAnk: 25, rAnk: 25 },
-      { ...HANDS_BEHIND_HEAD, spine: 34, head: 10, twist: 34, lHip: 108, lKnee: 108, rHip: 26, rKnee: 4, lAnk: 25, rAnk: 25 },
+      { rot: 0, lSh: 160, rSh: 160, lShX: 38, rShX: 38, lShTw: -78, rShTw: -78, lEl: 112, rEl: 112, spine: 34, head: 10, twist: -34, rHip: 106, rKnee: 104, lHip: 44, lKnee: 6, lAnk: 25, rAnk: 25 },
+      { rot: 0, lSh: 160, rSh: 160, lShX: 38, rShX: 38, lShTw: -78, rShTw: -78, lEl: 112, rEl: 112, spine: 34, head: 10, twist: 34, lHip: 106, lKnee: 104, rHip: 44, rKnee: 6, lAnk: 25, rAnk: 25 },
     ],
-    contacts: [['pelvis'], ['pelvis']],
+    contacts: [['mid', 'pelvis'], ['mid', 'pelvis']],
     reach: both(ON_HEAD, 2),
   },
   // Double-leg stretch: hug shins -> reach long -> circle arms wide back to shins
@@ -443,7 +450,7 @@ export const FIX3D: Record<string, Fix3D> = {
     balance: false,
     replace: [
       { torso: -90, spine: 30, head: 14, lSh: 55, rSh: 55, lEl: 42, rEl: 42, lHip: 118, rHip: 118, lKnee: 118, rKnee: 118, lAnk: 20, rAnk: 20 },
-      { torso: -90, spine: 30, head: 14, lSh: 162, rSh: 162, lEl: 4, rEl: 4, lHip: 40, rHip: 40, lKnee: 0, rKnee: 0, lAnk: 35, rAnk: 35 },
+      { torso: -90, spine: 30, head: 14, lSh: 162, rSh: 162, lEl: 4, rEl: 4, lHip: 44, rHip: 44, lKnee: 0, rKnee: 0, lAnk: 35, rAnk: 35 },
       { torso: -90, spine: 30, head: 14, lSh: 96, rSh: 96, lShX: 52, rShX: 52, lEl: 20, rEl: 20, lHip: 85, rHip: 85, lKnee: 68, rKnee: 68, lAnk: 25, rAnk: 25 },
     ],
     contacts: both(['mid', 'pelvis'], 3),
@@ -465,15 +472,20 @@ export const FIX3D: Record<string, Fix3D> = {
   'shoulder-bridge': { touch: hands(2) },
   'bridge-march': { touch: hands(2) },
   'knees-chest': { frames: [ARMS_DOWN, null], touch: [HANDS, null] },
-  // right ankle crosses left knee; hands reach forward around the back of the left thigh
+  // right ankle crosses left knee; right knee opens wide while hands reach around the back of the left knee/thigh cleanly
   'figure-four': {
     frames: [
       ARMS_DOWN,
-      { rHip: 88, rKnee: 118, rHipX: 30, rHipTw: 58, lHip: 102, lKnee: 96, lSh: 82, rSh: 82, lShX: 16, rShX: 16, lEl: 34, rEl: 34 },
+      {
+        rHip: 76, rKnee: 112, rHipX: 40, rHipTw: 70,
+        lHip: 108, lKnee: 94, lHipX: 6,
+        lSh: 76, lShX: 26, lShTw: -36, lEl: 38,
+        rSh: 76, rShX: -2, rShTw: -16, rEl: 36,
+      },
     ],
     touch: [HANDS, null],
     reach: [null, [
-      { hand: 'L', to: 'L_Thigh', d: 18 }, { hand: 'R', to: 'L_Thigh', d: 18 },
+      { hand: 'L', to: 'L_Calf', d: 14 }, { hand: 'R', to: 'L_Calf', d: 14 },
       { hand: 'R', from: 'R_Foot', to: 'L_Calf', d: 10 },
     ]],
   },
