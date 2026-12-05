@@ -190,6 +190,9 @@ export class RealScene {
     c.maxDistance = 900
     c.maxPolarAngle = Math.PI / 2 - 0.03
     c.enabled = opts.orbit ?? true
+    c.target.set(0, 85, 0)
+    this.camera.position.set(130, 140, 260)
+    c.update()
     c.addEventListener('change', () => {
       this.dirty = true
     })
@@ -239,7 +242,16 @@ export class RealScene {
     this.driver = makeDriver(a, c)
     this.scene.add(this.driver.root)
     this.framed = null
+    this.framedAnim = null
     this.blendSnap = null
+    if (this.anim) {
+      this.frame(false)
+      this.framed = `${this.character}|${this.flip}`
+      this.framedAnim = this.anim
+      const pose = this.driver.update(this.anim, this.autoTime ? 0 : this.t, this.tempo, this.flip)
+      this.props.update(this.driver, this.anim, pose, this.flip)
+      this.renderer.render(this.scene, this.camera)
+    }
     this.dirty = true
     this.onReady?.()
   }

@@ -1,4 +1,4 @@
-import { MutableRefObject, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { MutableRefObject, ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import type { Anim } from './anim'
 import { RealScene } from './real/scene'
 
@@ -29,7 +29,7 @@ export default function FigureReal({ anim, t, tempo, flip, paused = false, quali
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const auto = t === undefined && !sceneRef
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let s: RealScene
     try {
       s = new RealScene(host.current!, { autoTime: auto, orbit, quality })
@@ -40,6 +40,10 @@ export default function FigureReal({ anim, t, tempo, flip, paused = false, quali
     s.onReady = () => setState('ready')
     scene.current = s
     if (sceneRef) sceneRef.current = s
+    s.setMove(anim, tempo, flip)
+    s.setPaused(paused)
+    s.setQuality(quality)
+    if (t !== undefined) s.setTime(t)
     s.setCharacter('ava').catch(() => setState('failed'))
     return () => {
       s.dispose()
