@@ -88,31 +88,16 @@ function readExisting() {
         const anim = { ...F.for3D(m.anim), id: undefined }
         const comp = d.compile(anim)
         const t0 = performance.now()
+        let prevRot
         const frames = comp.poses.map((pose, i) => {
           d.pose(pose, anim.view)
           const contacts = P.contactsFor(anim, i, pose) ?? ph.touching()
-          const res = ph.settle(pose, anim.view, contacts, { reach: anim.reach?.[i] ?? [] })
-          d.pose(res.pose, anim.view)
-          // A symmetric keyframe (both sides alike, no sideways lean, contacts
-          // on both sides) settles to a symmetric pose: average the two sides
-          // and drop any lateral lean, so legs don't drift apart and wobble.
-          const src0 = anim.frames[i]
-          const PAIRS = ['Sh', 'El', 'Wr', 'Hip', 'Knee', 'Ank', 'ShX', 'HipX', 'ShTw', 'HipTw', 'Pr']
-          const LAT = anim.view === 'front' ? ['torso', 'spine', 'head', 'rot', 'twist', 'headTw'] : ['twist', 'headTw', 'tilt', 'bendX']
-          const sw = (n) => (n[0] === 'l' ? 'r' + n.slice(1) : n[0] === 'r' ? 'l' + n.slice(1) : n)
-          const cs = (contacts || []).map((n) => (typeof n === 'string' ? n : n.part || ''))
-          const symmetric =
-            PAIRS.every((k) => Math.abs((pose['l' + k] ?? 0) - (pose['r' + k] ?? 0)) < 1) &&
-            LAT.every((k) => Math.abs(pose[k] ?? 0) < 1) &&
-            cs.every((n) => cs.includes(sw(n)))
-          if (symmetric) {
-            for (const k of PAIRS) {
-              const a = ((res.pose['l' + k] ?? 0) + (res.pose['r' + k] ?? 0)) / 2
-              res.pose['l' + k] = a
-              res.pose['r' + k] = a
-            }
-            for (const k of LAT) if (k in res.pose) res.pose[k] = 0
-          }
+          const res = ph.settle(pose, anim.view, contacts, {
+            balance: anim.balance,
+            reach: anim.reach?.[i] ?? [],
+            prevRot,
+          })
+          prevRot = res.pose.rot
           d.pose(res.pose, anim.view)
           const ms = ph.measure(contacts, res.pose)
           const diff = { rot: Math.round(res.pose.rot * 2) / 2 }

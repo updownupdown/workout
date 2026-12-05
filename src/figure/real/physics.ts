@@ -94,7 +94,7 @@ export interface Measure {
 // Joint ranges in the pose data's own conventions (degrees).
 const LIMITS: Partial<Record<keyof Pose, [number, number]>> = {
   spine: [-65, 50], head: [-50, 60],
-  lEl: [-4, 155], rEl: [-4, 155], lKnee: [0, 160], rKnee: [0, 160],
+  lEl: [0, 155], rEl: [0, 155], lKnee: [0, 160], rKnee: [0, 160],
   lWr: [-90, 100], rWr: [-90, 100], lAnk: [-40, 95], rAnk: [-40, 95],
   lSh: [-95, 192], rSh: [-95, 192], lHip: [-50, 165], rHip: [-50, 165],
   lShX: [-45, 135], rShX: [-45, 135], lHipX: [-30, 75], rHipX: [-30, 75],
@@ -102,6 +102,17 @@ const LIMITS: Partial<Record<keyof Pose, [number, number]>> = {
   // seat (abducted, flexed, turned out) needs more than the anatomical range
   lHipTw: [-90, 90], rHipTw: [-90, 90],
   twist: [-60, 60], headTw: [-70, 70], tilt: [-20, 20], bendX: [-45, 45],
+}
+
+export function clampLimits(p: Pose): Pose {
+  const out = { ...p }
+  for (const [k, [lo, hi]] of Object.entries(LIMITS) as [keyof Pose, [number, number]][]) {
+    // arm circles go all the way round: don't clamp shoulder flexion past 210°
+    if ((k === 'lSh' || k === 'rSh') && (out[k] > 210 || out[k] < -110)) continue
+    if (out[k] < lo) out[k] = lo
+    else if (out[k] > hi) out[k] = hi
+  }
+  return out
 }
 
 export function limitErrors(p: Pose) {
@@ -341,10 +352,24 @@ export class Physics {
    * support with a little margin, limbs don't pass through each other, and
    * joints stay in range.
    */
-  settle(pose: Pose, view: View, contacts: ContactName[], opts: { balance?: boolean; reach?: Reach[] } = {}): { pose: Pose; before: number; after: number } {
+  settle(
+    pose: Pose,
+    view: View,
+    contacts: ContactName[],
+    opts: { balance?: boolean; reach?: Reach[]; prevRot?: number } = {},
+  ): { pose: Pose; before: number; after: number } {
     const d = this.d
     const balance = opts.balance ?? true
     this.holding = new Set((opts.reach ?? []).filter((r) => !r.from).map((r) => `${r.hand}.hand`))
+    const sw = (n: ContactName): ContactName =>
+      (n[0] === 'l' && n[1] === n[1].toUpperCase() ? 'r' + n.slice(1) : n[0] === 'r' && n[1] === n[1].toUpperCase() ? 'l' + n.slice(1) : n) as ContactName
+    const LAT: (keyof Pose)[] = view === 'front' ? ['torso', 'spine', 'head', 'rot', 'twist', 'headTw'] : ['twist', 'headTw', 'tilt', 'bendX']
+    const symmetric =
+      SIDE_PAIRS.every(([l, r]) => Math.abs(pose[l] - pose[r]) < 1) &&
+      LAT.every((k) => Math.abs(pose[k]) < 1) &&
+      contacts.every((c) => contacts.includes(sw(c))) &&
+      !(opts.reach ?? []).some((r) => r.from && r.from[0] !== r.to[0] && r.from.slice(1) !== r.to.slice(1))
+
     const energy = (p: Pose) => {
       d.pose(p, view)
       const low = d.lowest()
@@ -363,12 +388,16 @@ export class Physics {
         e += 2 * g * g
       }
       for (const c of this.clips()) e += 2 * c.depth * c.depth
-      for (const l of limitErrors(p)) e += 1 * l.over * l.over
+      for (const l of limitErrors(p)) e += 4 * l.over * l.over
       for (const k of PARAMS) {
         const dk = p[k] - pose[k]
         // hands holding the head must not drag the head around
         const c = k === 'head' && opts.reach?.length ? 0.5 : (COST[k] ?? 0.01)
         e += c * dk * dk
+      }
+      if (opts.prevRot !== undefined) {
+        const dr = p.rot - opts.prevRot
+        e += 0.002 * dr * dr
       }
       for (const [l, r] of pairs) {
         const a = p[l] - pose[l] - (p[r] - pose[r])
@@ -378,10 +407,23 @@ export class Physics {
     }
     // weight shifts over one foot only make sense standing
     const sitting = contacts.some((c) => c === 'pelvis' || c === 'back' || c === 'mid')
-    const dirs = directions(view).filter((d) => !sitting || !d.some(([k]) => k === 'tilt' || k === 'bendX'))
+    const latSet = new Set(LAT)
+    const lrSet = new Set<keyof Pose>(SIDE_PAIRS.flat())
+    let dirs = directions(view).filter((dir) => !sitting || !dir.some(([k]) => k === 'tilt' || k === 'bendX'))
+    if (symmetric) {
+      // Keep symmetric keyframes strictly symmetric during descent (also ~2x faster).
+      dirs = dirs.filter((dir) => {
+        if (dir.some(([k]) => latSet.has(k))) return false
+        const touched = new Set(dir.map(([k]) => k))
+        for (const [l, r] of SIDE_PAIRS) {
+          if (touched.has(l) !== touched.has(r)) return false
+        }
+        return !dir.every(([k]) => lrSet.has(k)) || dir.length >= 2
+      })
+    }
     // Limbs authored as a pair (both arms or both legs moving together) stay a pair.
     const pairs = SIDE_PAIRS.filter(([l, r]) => Math.abs(pose[l] - pose[r]) < 1)
-    let cur = { ...pose }
+    let cur = clampLimits(pose)
     let e = energy(cur)
     const before = e
     const GLOBAL = new Set<keyof Pose>(['rot', 'torso', 'tilt'])
@@ -397,9 +439,10 @@ export class Physics {
             for (const s of [step, -step]) {
               const next = { ...cur }
               for (const [k, w] of dir) next[k] += w * s
-              const ne = energy(next)
+              const clamped = clampLimits(next)
+              const ne = energy(clamped)
               if (ne < e - 1e-4) {
-                cur = next
+                cur = clamped
                 e = ne
                 improved = true
                 break
@@ -410,22 +453,20 @@ export class Physics {
       }
     }
     const solve = (start: Pose) => {
-      cur = { ...start }
+      cur = clampLimits(start)
       e = energy(cur)
       descend([8, 4, 2, 1, 0.5])
       return { pose: cur, e }
     }
     // Two starts: as authored, and with the whole body's orientation held
-    // first so the limbs adapt before the body is allowed to roll (turning the
-    // whole body is cheap and otherwise wins, e.g. lifting the hips off the
-    // floor rather than re-placing the feet).
+    // first so the limbs adapt before the body is allowed to roll.
     const a = solve(pose)
     held = true
     const start = solve(pose).pose
     held = false
     const b = solve(start)
     const win = b.e < a.e ? b : a
-    cur = win.pose
+    cur = clampLimits(win.pose)
     e = win.e
     return { pose: cur, before, after: e }
   }

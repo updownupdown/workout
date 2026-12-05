@@ -20,6 +20,8 @@ export interface Settings {
   readySecs: number
   /** Equipment the user owns: new sessions start with these on (Settings). */
   gear: { dumbbells: boolean; band: boolean }
+  /** 3D rendering quality: 'lite' saves battery on older phones. */
+  quality?: 'high' | 'lite'
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -33,6 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
   chimes: true,
   readySecs: 7,
   gear: { dumbbells: false, band: false },
+  quality: 'high',
 }
 
 /** Per-device move preferences. */

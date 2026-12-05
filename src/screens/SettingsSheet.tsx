@@ -1,4 +1,4 @@
-import { Bell, Cable, ChevronRight, Download, Dumbbell, EyeOff, Heart, type LucideIcon } from 'lucide-react'
+import { BatteryCharging, Bell, Cable, ChevronRight, Download, Dumbbell, EyeOff, Heart, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Prefs, READY_CHOICES, Settings } from '../engine/generator'
 import { Sheet } from '../ui/Sheet'
@@ -15,6 +15,7 @@ interface Props {
 
 export function SettingsSheet({ settings, prefs, onSettings, onPrefs, onInstall, onClose }: Props) {
   const set = (p: Partial<Settings>) => onSettings({ ...settings, ...p })
+  const lite = settings.quality === 'lite'
 
   return (
     <Sheet title="Settings" onClose={onClose} className="sheet-lg">
@@ -23,6 +24,11 @@ export function SettingsSheet({ settings, prefs, onSettings, onPrefs, onInstall,
           <Row icon={Bell} title="Chimes" sub="Count-in ticks and transitions">
             <button className={`switch-btn`} role="switch" aria-checked={settings.chimes} aria-label="Chimes" onClick={() => set({ chimes: !settings.chimes })}>
               <i className={`switch ${settings.chimes ? 'on' : ''}`} />
+            </button>
+          </Row>
+          <Row icon={BatteryCharging} title="Battery saver" sub="Lighter 3D rendering for older devices">
+            <button className={`switch-btn`} role="switch" aria-checked={lite} aria-label="Battery saver" onClick={() => set({ quality: lite ? 'high' : 'lite' })}>
+              <i className={`switch ${lite ? 'on' : ''}`} />
             </button>
           </Row>
           <div className="set-block">

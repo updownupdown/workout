@@ -125,6 +125,8 @@ export interface RealSceneOptions {
   autoTime?: boolean
   /** Drag to orbit the camera (default true). */
   orbit?: boolean
+  /** Smoothly blend poses and camera when switching moves (default true). */
+  crossfade?: boolean
 }
 
 export class RealScene {
@@ -147,13 +149,22 @@ export class RealScene {
   private ro: ResizeObserver
   private disposed = false
   private quality: 'high' | 'lite'
+  private paused = false
+  private dirty = true
+  private blendSnap: ReturnType<Driver['snapshot']> | null = null
+  private blendStart = 0
+  private readonly blendDur = 420
+  private camFrom: { pos: THREE.Vector3; target: THREE.Vector3; matX: number } | null = null
+  private camTo: { pos: THREE.Vector3; target: THREE.Vector3; matX: number } | null = null
   autoTime: boolean
+  crossfade: boolean
   readonly stats = { fps: 0, worst: 0, poseMs: 0, tris: 0 }
   onReady?: () => void
 
   constructor(private host: HTMLElement, opts: RealSceneOptions = {}) {
     this.quality = opts.quality ?? 'high'
     this.autoTime = !!opts.autoTime
+    this.crossfade = opts.crossfade ?? true
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' }))
     r.outputColorSpace = THREE.SRGBColorSpace
     r.toneMapping = THREE.NeutralToneMapping
@@ -179,6 +190,14 @@ export class RealScene {
     c.maxDistance = 900
     c.maxPolarAngle = Math.PI / 2 - 0.03
     c.enabled = opts.orbit ?? true
+    c.addEventListener('change', () => {
+      this.dirty = true
+    })
+    c.addEventListener('start', () => {
+      // User grabbed the camera: stop auto camera glide.
+      this.camFrom = null
+      this.camTo = null
+    })
 
     // Warm key with soft shadows, cool rim from behind, low fill.
     const key = (this.key = new THREE.DirectionalLight(0xfff1e2, 2.6))
@@ -220,27 +239,51 @@ export class RealScene {
     this.driver = makeDriver(a, c)
     this.scene.add(this.driver.root)
     this.framed = null
+    this.blendSnap = null
+    this.dirty = true
     this.onReady?.()
   }
 
   setMove(anim: Anim, tempo: number, flip = false) {
-    if (anim !== this.anim || flip !== this.flip) this.t0 = performance.now()
+    const changed = anim !== this.anim || flip !== this.flip
+    if (changed) {
+      if (this.crossfade && this.driver && this.framedAnim) {
+        this.blendSnap = this.driver.snapshot()
+        this.blendStart = performance.now()
+      } else {
+        this.blendSnap = null
+      }
+      this.t0 = performance.now()
+      this.dirty = true
+    }
     this.anim = anim
     this.tempo = tempo
     this.flip = flip
   }
 
   setTime(t: number) {
-    this.t = t
+    if (t !== this.t) {
+      this.t = t
+      this.dirty = true
+    }
+  }
+
+  setPaused(p: boolean) {
+    if (p !== this.paused) {
+      this.paused = p
+      this.dirty = true
+    }
   }
 
   setQuality(q: 'high' | 'lite') {
+    if (this.quality === q && this.key.shadow.map) return
     this.quality = q
     const lite = q === 'lite'
     this.renderer.setPixelRatio(Math.min(lite ? 1 : 2, window.devicePixelRatio))
     this.key.shadow.mapSize.set(lite ? 1024 : 2048, lite ? 1024 : 2048)
     this.key.shadow.map?.dispose()
     this.key.shadow.map = null
+    this.dirty = true
     this.resize()
   }
 
@@ -251,17 +294,20 @@ export class RealScene {
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     this.framed = null
+    this.dirty = true
   }
 
   /** Fit the camera to the whole movement, from a three-quarter view. */
-  private frame() {
+  private frame(smoothCam = false) {
     const d = this.driver!
     const anim = this.anim!
+    const prevPos = this.camera.position.clone()
+    const prevTarget = this.controls.target.clone()
+    const prevMatX = this.mat.position.x
     const box = d.bounds(anim, this.tempo, this.flip)
     const c = box.getCenter(new THREE.Vector3())
     const size = box.getSize(new THREE.Vector3())
     const side = d.viewOf(anim) === 'side'
-    this.mat.position.x = c.x
     const vfov = (this.camera.fov * Math.PI) / 180
     const needH = size.y * 1.15 + 24
     const needW = Math.max(size.x, size.z) * 1.1 + 24
@@ -270,10 +316,19 @@ export class RealScene {
       Math.max(size.x, size.z) * 0.15
     const az = side ? 0.62 : 0.42
     const target = new THREE.Vector3(c.x, c.y, 0)
-    this.controls.target.copy(target)
-    this.camera.position.set(target.x + Math.sin(az) * dist, target.y + dist * 0.2, Math.cos(az) * dist)
-    this.controls.update()
-    this.key.target.position.copy(target)
+    const pos = new THREE.Vector3(target.x + Math.sin(az) * dist, target.y + dist * 0.2, Math.cos(az) * dist)
+    if (smoothCam && this.crossfade) {
+      this.camFrom = { pos: prevPos, target: prevTarget, matX: prevMatX }
+      this.camTo = { pos, target, matX: c.x }
+    } else {
+      this.camFrom = null
+      this.camTo = null
+      this.mat.position.x = c.x
+      this.controls.target.copy(target)
+      this.camera.position.copy(pos)
+      this.controls.update()
+      this.key.target.position.copy(target)
+    }
   }
 
   private frames = 0
@@ -291,30 +346,53 @@ export class RealScene {
       this.fpsT = now
       this.stats.worst = 0
     }
+    const blending = this.blendSnap !== null || this.camTo !== null
+    const active = !this.paused || blending || this.dirty
+    if (!active) return
     if (this.driver && this.anim) {
       const key = `${this.character}|${this.flip}`
+      const firstFrame = !this.framedAnim
       if (this.framed !== key || this.framedAnim !== this.anim) {
-        this.frame()
+        this.frame(!firstFrame && this.framedAnim !== null)
         this.framed = key
         this.framedAnim = this.anim
       }
-      const a = performance.now()
-      let t = this.t
-      if (this.autoTime) {
-        t = (now - this.t0) / 1000
-        // A hold flows into its pose once: in a preview, flow in, hold, flow
-        // back out the same way and pause, so it loops without a jump.
-        if (this.anim.mode === 'hold') {
-          const T = this.tempo
-          const HOLD = 3
-          const c = t % (2 * T + HOLD + 0.8)
-          t = c < T + HOLD ? c : c < 2 * T + HOLD ? 2 * T + HOLD - c : 0
+      if (!this.paused || blending || this.dirty) {
+        const a = performance.now()
+        let t = this.t
+        if (this.autoTime && !this.paused) {
+          t = (now - this.t0) / 1000
+          // A hold flows into its pose once: in a preview, flow in, hold, flow
+          // back out the same way and pause, so it loops without a jump.
+          if (this.anim.mode === 'hold') {
+            const T = this.tempo
+            const HOLD = 3
+            const c = t % (2 * T + HOLD + 0.8)
+            t = c < T + HOLD ? c : c < 2 * T + HOLD ? 2 * T + HOLD - c : 0
+          }
         }
+        const pose = this.driver.update(this.anim, t, this.tempo, this.flip)
+        if (this.blendSnap) {
+          const u = Math.min(1, (now - this.blendStart) / this.blendDur)
+          const k = u * u * (3 - 2 * u)
+          this.driver.blendFrom(this.blendSnap, k)
+          if (this.camFrom && this.camTo) {
+            this.camera.position.lerpVectors(this.camFrom.pos, this.camTo.pos, k)
+            this.controls.target.lerpVectors(this.camFrom.target, this.camTo.target, k)
+            this.key.target.position.copy(this.controls.target)
+            this.mat.position.x = this.camFrom.matX + (this.camTo.matX - this.camFrom.matX) * k
+          }
+          if (u >= 1) {
+            this.blendSnap = null
+            this.camFrom = null
+            this.camTo = null
+          }
+        }
+        this.props.update(this.driver, this.anim, pose, this.flip)
+        this.stats.poseMs = this.stats.poseMs * 0.95 + (performance.now() - a) * 0.05
       }
-      const pose = this.driver.update(this.anim, t, this.tempo, this.flip)
-      this.props.update(this.driver, this.anim, pose, this.flip)
-      this.stats.poseMs = this.stats.poseMs * 0.95 + (performance.now() - a) * 0.05
     }
+    this.dirty = false
     this.controls.update()
     this.renderer.render(this.scene, this.camera)
     this.stats.tris = this.renderer.info.render.triangles

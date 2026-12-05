@@ -47,6 +47,7 @@ const FRAME = {
         const m = window.__moves[id]
         const d = r.driver
         r.autoTime = false
+        r.crossfade = false
         const tempo = m.kind === 'breath' ? 4 : m.tempo
         const anim = m.anim
         r.setMove(anim, tempo)

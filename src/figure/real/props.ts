@@ -52,6 +52,7 @@ export class Props {
   private mats: THREE.MeshStandardMaterial[] = []
   private segGeo = new THREE.BoxGeometry(1, 1, 1)
   /** Shortest length seen for each strip in the current move: its rest length. */
+  private restCache = new WeakMap<Anim, number[]>()
   private rest: number[] = []
   private restFor: Anim | null = null
 
@@ -167,11 +168,83 @@ export class Props {
     return [...Array(n + 1).keys()].map((i) => a.clone().lerp(b, i / n))
   }
 
+  /** Smooth quadratic Bezier from a to b via control point ctrl. */
+  private curve(a: THREE.Vector3, ctrl: THREE.Vector3, b: THREE.Vector3, n = 6) {
+    const pts: THREE.Vector3[] = []
+    for (let i = 0; i <= n; i++) {
+      const t = i / n
+      const u = 1 - t
+      pts.push(
+        new THREE.Vector3(
+          u * u * a.x + 2 * u * t * ctrl.x + t * t * b.x,
+          u * u * a.y + 2 * u * t * ctrl.y + t * t * b.y,
+          u * u * a.z + 2 * u * t * ctrl.z + t * t * b.z,
+        ),
+      )
+    }
+    return pts
+  }
+
+  /** Measure current band lengths (for pre-sampling rest lengths across a move). */
+  private measureLengths(d: Driver, anim: Anim, pose: Pose, flip: boolean): number[] {
+    if (anim.band === 'thighs') {
+      const L = d.bone('L_Thigh').getWorldPosition(new THREE.Vector3()).lerp(d.bone('L_Calf').getWorldPosition(new THREE.Vector3()), 0.78)
+      const R = d.bone('R_Thigh').getWorldPosition(new THREE.Vector3()).lerp(d.bone('R_Calf').getWorldPosition(new THREE.Vector3()), 0.78)
+      return [L.distanceTo(R)]
+    }
+    const feet = new Map<'l' | 'r', BandPoint[]>()
+    const plain: [BandPoint, BandPoint][] = []
+    for (const [p, q] of this.pairs(anim, pose, flip)) {
+      const fp = /Foot$|Toe$/.test(p) ? p : /Foot$|Toe$/.test(q) ? q : null
+      if (!fp) { plain.push([p, q]); continue }
+      const other = fp === p ? q : p
+      const s = fp[0] as 'l' | 'r'
+      if (!feet.has(s)) feet.set(s, [])
+      if (!feet.get(s)!.includes(other)) feet.get(s)!.push(other)
+    }
+    const out: number[] = []
+    for (const [s, ends] of feet) {
+      const { pts } = this.stirrup(d, s)
+      const a = this.point(d, ends[0], new THREE.Vector3())
+      const b = ends[1] ? this.point(d, ends[1], new THREE.Vector3()) : a.clone()
+      if (ends[1] && a.distanceTo(pts[0]) + b.distanceTo(pts[8]) > a.distanceTo(pts[8]) + b.distanceTo(pts[0])) pts.reverse()
+      out.push(a.distanceTo(pts[0]) + b.distanceTo(pts[8]))
+    }
+    for (const [p, q] of plain) out.push(this.point(d, p, _a).distanceTo(this.point(d, q, _b)))
+    return out
+  }
+
+  /** Pre-sample minimum band length across the move so tension colour is accurate from frame 0. */
+  private ensureRest(d: Driver, anim: Anim) {
+    const hit = this.restCache.get(anim)
+    if (hit) {
+      this.rest = hit
+      return
+    }
+    if (!anim.band) {
+      this.rest = []
+      return
+    }
+    const snap = d.snapshot()
+    const c = d.compile(anim)
+    const min: number[] = []
+    const N = Math.max(2, c.poses.length)
+    for (let i = 0; i < N; i++) {
+      const p = c.poses[i]
+      d.pose(p, c.anim.view)
+      const lens = this.measureLengths(d, c.anim, p, false)
+      lens.forEach((L, idx) => (min[idx] = min[idx] === undefined ? L : Math.min(min[idx], L)))
+    }
+    d.blendFrom(snap, 0)
+    this.restCache.set(anim, min)
+    this.rest = min
+  }
+
   /** Colour a strip by how far it is stretched past the slackest it has been. */
   private tint(i: number, len: number) {
     const r = this.rest[i] === undefined ? len : Math.min(this.rest[i], len)
     this.rest[i] = r
-    const x = Math.min(1, Math.max(0, (len / r - 1) / 0.45))
+    const x = Math.min(1, Math.max(0, (len / (r || 1) - 1) / 0.45))
     const t = x * x * (3 - 2 * x)
     const m = this.material(i)
     m.color.copy(SLACK).lerp(TAUT, t)
@@ -203,19 +276,34 @@ export class Props {
   }
 
   update(d: Driver, anim: Anim, pose: Pose, flip = false) {
-    const bells = anim.props === 'dumbbells'
-    this.bells.forEach((g, i) => {
-      g.visible = bells
-      if (!bells) return
-      const axis = this.grip(d, i ? 'R' : 'L', g.position)
-      g.quaternion.setFromUnitVectors(Y, axis)
-    })
+    const eff = d.compile(anim).anim
+    const bells = eff.props === 'dumbbells'
+    const goblet = eff.props === 'goblet'
+    if (goblet) {
+      const l = new THREE.Vector3()
+      const r = new THREE.Vector3()
+      this.grip(d, 'L', l)
+      this.grip(d, 'R', r)
+      const g = this.bells[0]
+      g.visible = true
+      g.position.copy(l).add(r).multiplyScalar(0.5)
+      const up = d.bone('Neck').getWorldPosition(new THREE.Vector3()).sub(d.bone('Pelvis').getWorldPosition(new THREE.Vector3())).normalize()
+      g.quaternion.setFromUnitVectors(Y, up)
+      this.bells[1].visible = false
+    } else {
+      this.bells.forEach((g, i) => {
+        g.visible = bells
+        if (!bells) return
+        const axis = this.grip(d, i ? 'R' : 'L', g.position)
+        g.quaternion.setFromUnitVectors(Y, axis)
+      })
+    }
     if (this.restFor !== anim) {
       this.restFor = anim
-      this.rest = []
+      this.ensureRest(d, anim)
     }
     let k = 0
-    if (anim.band === 'thighs') {
+    if (eff.band === 'thighs') {
       // a loop just above the knees, round both thighs
       const ring: THREE.Vector3[] = []
       const ctr = (S: 'L' | 'R') => {
@@ -248,7 +336,7 @@ export class Props {
       // with two it runs hand, under the foot, other hand.
       const feet = new Map<'l' | 'r', BandPoint[]>()
       const plain: [BandPoint, BandPoint][] = []
-      for (const [p, q] of this.pairs(anim, pose, flip)) {
+      for (const [p, q] of this.pairs(eff, pose, flip)) {
         const fp = /Foot$|Toe$/.test(p) ? p : /Foot$|Toe$/.test(q) ? q : null
         if (!fp) {
           plain.push([p, q])
@@ -268,9 +356,33 @@ export class Props {
         if (ends[1] && a.distanceTo(pts[0]) + b.distanceTo(pts[8]) > a.distanceTo(pts[8]) + b.distanceTo(pts[0])) pts.reverse()
         const len = a.distanceTo(pts[0]) + b.distanceTo(pts[8])
         const mat = this.tint(band++, len)
-        k = this.strip(k, this.line(pts[0], a), mat, fwd, BAND_W_HAND)
+        // Deflect the band slightly around the opposite knee if a quadruped kickback runs through it
+        const clearLeg = (p0: THREE.Vector3, p1: THREE.Vector3) => {
+          const opp = s === 'r' ? 'L' : 'R'
+          const knee = d.bone(`${opp}_Calf`).getWorldPosition(new THREE.Vector3())
+          const hip = d.bone(`${opp}_Thigh`).getWorldPosition(new THREE.Vector3())
+          const midKnee = knee.clone().lerp(hip, 0.45)
+          const ab = p1.clone().sub(p0)
+          const L2 = ab.lengthSq()
+          if (L2 < 1) return this.line(p0, p1)
+          const t = Math.min(0.85, Math.max(0.15, midKnee.clone().sub(p0).dot(ab) / L2))
+          const closest = p0.clone().addScaledVector(ab, t)
+          const dist = closest.distanceTo(midKnee)
+          if (dist < 15 && midKnee.y < Math.max(p0.y, p1.y)) {
+            const away = closest.clone().sub(midKnee)
+            // push laterally toward the working side (+z for right, -z for left in side view)
+            const sideSign = s === 'r' ? 1 : -1
+            if (away.lengthSq() < 1) away.set(0, 0, sideSign)
+            else away.z = Math.abs(away.z) * sideSign + sideSign * 8
+            away.normalize()
+            const ctrl = closest.clone().addScaledVector(away, 17 - dist)
+            return this.curve(p0, ctrl, p1, 6)
+          }
+          return this.line(p0, p1)
+        }
+        k = this.strip(k, clearLeg(pts[0], a), mat, fwd, BAND_W_HAND)
         k = this.strip(k, pts, mat, fwd)
-        k = this.strip(k, this.line(pts[8], b), mat, fwd, BAND_W_HAND)
+        k = this.strip(k, clearLeg(pts[8], b), mat, fwd, BAND_W_HAND)
       }
       for (const [p, q] of plain) {
         const a = this.point(d, p, _a)
@@ -278,6 +390,27 @@ export class Props {
         const mat = this.tint(band++, a.distanceTo(b))
         const across = /Hand$/.test(p) ? this.grip(d, p === 'lHand' ? 'L' : 'R', _m).clone() : Y
         const mid = a.clone().lerp(b, 0.5)
+        // If a hand-to-hand band passes through the upper chest/neck (band pull-apart),
+        // bow it slightly forward in front of the sternum.
+        if (/Hand$/.test(p) && /Hand$/.test(q)) {
+          const chest = d.bone('Spine2').getWorldPosition(new THREE.Vector3()).lerp(d.bone('Neck').getWorldPosition(new THREE.Vector3()), 0.5)
+          const nose = d.bone('MNose').getWorldPosition(new THREE.Vector3()).sub(d.bone('Head').getWorldPosition(new THREE.Vector3()))
+          nose.y = 0
+          if (nose.lengthSq() > 1e-4) {
+            nose.normalize()
+            const toMid = mid.clone().sub(chest)
+            const fwdDist = toMid.dot(nose)
+            const vertDist = Math.abs(mid.y - chest.y)
+            if (fwdDist < 13 && vertDist < 24) {
+              const ctrl = mid.clone().addScaledVector(nose, 14 - fwdDist)
+              const pts = this.curve(a, ctrl, b, 6)
+              const half = Math.floor(pts.length / 2)
+              k = this.strip(k, pts.slice(0, half + 1).reverse(), mat, across, BAND_W_HAND)
+              k = this.strip(k, pts.slice(half), mat, across, BAND_W_HAND)
+              continue
+            }
+          }
+        }
         k = this.strip(k, this.line(mid, a, 3), mat, across, BAND_W_HAND)
         k = this.strip(k, this.line(mid, b, 3), mat, across, BAND_W_HAND)
       }

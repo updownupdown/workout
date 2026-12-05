@@ -14,7 +14,7 @@ import {
   PoseInput,
   ease,
 } from '../skeleton'
-import { Anim, compile, Compiled, poseAt } from '../anim'
+import { Anim, breathLevel, compile, Compiled, poseAt } from '../anim'
 import { boneDQs, BoneDQ, dqsVertex } from './dqs'
 
 /**
@@ -179,7 +179,9 @@ function sampleAt(x: number[], u: number, loop: boolean) {
 
 /** Moves where the hands hold something. */
 const gripsWith = (anim: Anim) =>
-  anim.props === 'dumbbells' || (Array.isArray(anim.band) && anim.band.some(([p, q]) => /Hand$/.test(p) || /Hand$/.test(q)))
+  anim.props === 'dumbbells' ||
+  anim.props === 'goblet' ||
+  (Array.isArray(anim.band) && anim.band.some(([p, q]) => /Hand$/.test(p) || /Hand$/.test(q)))
 
 export class Driver {
   readonly root: THREE.Object3D
@@ -352,7 +354,7 @@ export class Driver {
   }
 
   /** Pose the skeleton (no grounding). */
-  pose(p: Pose, view: View) {
+  pose(p: Pose, view: View, breath = 0) {
     if (this.cur?.view !== view) {
       this.cur = this.viewState(view)
     }
@@ -362,8 +364,16 @@ export class Driver {
       .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), st.yaw))
     this.root.position.set(0, 0, 0)
     this.root.updateMatrixWorld(true)
-    // A knee only bends one way: never past straight.
-    if (view === 'side' && (p.lKnee < 0 || p.rKnee < 0)) p = { ...p, lKnee: Math.max(0, p.lKnee), rKnee: Math.max(0, p.rKnee) }
+    // Knees and elbows only hinge one way: never hyperextend past straight in either view.
+    if (p.lKnee < 0 || p.rKnee < 0 || p.lEl < 0 || p.rEl < 0) {
+      p = {
+        ...p,
+        lKnee: Math.max(0, p.lKnee),
+        rKnee: Math.max(0, p.rKnee),
+        lEl: Math.max(0, p.lEl),
+        rEl: Math.max(0, p.rEl),
+      }
+    }
     const th = segAngles(solve(p, view))
     // Deep hip flexion (child's pose, down dog, squats): tip the pelvis toward
     // the thighs, as a real pelvis does, so the hip skin is not folded 150°.
@@ -381,12 +391,12 @@ export class Driver {
     this.root.updateMatrixWorld(true)
 
     // Shoulders: lift the collarbones as the arms go overhead (scapulohumeral
-    // rhythm). Moves the shoulder joint up so the skin doesn't fold.
+    // rhythm), plus gentle chest/clavicle rise on hold breathing.
     const spine2 = this.bone('Spine2').getWorldPosition(new THREE.Vector3())
     const bodyUp = this.bone('Neck').getWorldPosition(new THREE.Vector3()).sub(spine2).normalize()
     for (const S of ['L', 'R'] as const) {
       const sh = S === 'L' ? p.lSh : p.rSh
-      const lift = smooth(60, 175, sh) * (0.3 + CLAV_DROP)
+      const lift = smooth(60, 175, sh) * (0.32 + CLAV_DROP) + breath * 0.035
       if (lift <= 0) continue
       const clav = this.bone(`${S}_Clavicle`)
       const a = clav.getWorldPosition(new THREE.Vector3())
@@ -405,10 +415,23 @@ export class Driver {
       plane(`${S}_Forearm`)
       this.poseHand(S, S === 'L' ? p.lWr : p.rWr, turn(`${S}_Hand`).clone(), st, S === 'L' ? p.lPr : p.rPr)
       const s = S === 'L' ? 'l' : 'r'
-      this.limbExtra(S, 'arm', p[`${s}ShX`], p[`${s}ShTw`], view === 'side' ? shoulderRight : chestFwd, view)
+      // Overhead arms naturally externally rotate to clear the shoulder joint
+      // and reduce deltoid pinching, unless explicit twist already positions the arm.
+      const sh = p[`${s}Sh`]
+      const shTw = p[`${s}ShTw`]
+      const autoTw = smooth(110, 175, sh) * 18 * (1 - smooth(25, 65, Math.abs(shTw)))
+      this.limbExtra(S, 'arm', p[`${s}ShX`], shTw + autoTw, view === 'side' ? shoulderRight : chestFwd, view)
     }
     if (p.twist || p.headTw) this.twistUpper(p.twist, p.headTw)
-    if (p.bendX) this.bendUpper((view === 'side' ? chestFwd : shoulderRight).clone().multiplyScalar(-1), p.bendX)
+    if (p.bendX) {
+      // Recompute the chest frame after twistUpper so combined twist + bendX bends cleanly.
+      const rNow = this.bone('R_UpperArm').getWorldPosition(new THREE.Vector3())
+        .sub(this.bone('L_UpperArm').getWorldPosition(new THREE.Vector3())).normalize()
+      const uNow = this.bone('Neck').getWorldPosition(new THREE.Vector3())
+        .sub(this.bone('Spine2').getWorldPosition(new THREE.Vector3())).normalize()
+      const fNow = new THREE.Vector3().crossVectors(uNow, rNow).normalize()
+      this.bendUpper((view === 'side' ? fNow : rNow).clone().multiplyScalar(-1), p.bendX)
+    }
 
     LEGS.forEach(plane)
     if (view === 'front') for (const S of ['L', 'R'] as const) this.kneeFacing(S, turn(`${S}_Thigh`).clone(), F0)
@@ -436,9 +459,9 @@ export class Driver {
     const dt = knee.clone().sub(hip).normalize()
     const ds = ankle.clone().sub(knee).normalize()
     const target = ds.clone().addScaledVector(dt, -ds.dot(dt)).multiplyScalar(-1)
-    // Fully turned as soon as the knee is meaningfully bent: a part-turned leg
-    // bends the knee sideways, which no knee can do.
-    const w = smooth(0.02, 0.12, target.length())
+    // Smoothly turn the leg out as the knee begins to bend (avoids a 1-frame snap
+    // while reaching full turnout well before deep flexion).
+    const w = smooth(0.01, 0.55, target.length())
     if (w <= 0) return
     target.normalize()
     const cap = F0.clone().applyQuaternion(thighTurn)
@@ -587,6 +610,15 @@ export class Driver {
 
   /** Re-level a keyframe so its declared floor contacts rest on the floor with this body's proportions. */
   private level(p: Pose, view: View, contacts: ContactName[]): Pose {
+    if (
+      view === 'front' &&
+      Math.abs(p.torso) < 1 &&
+      Math.abs(p.spine) < 1 &&
+      PAIRS.every(([a, b]) => Math.abs(p[a] - p[b]) < 1) &&
+      contacts.every((c) => contacts.includes(swapLR(c)))
+    ) {
+      return { ...p, rot: 0 }
+    }
     const rig = solve(p, view)
     const pts = contacts.map((c) => contactOf(rig, c))
     let a = 0, b = 1, best = -1
@@ -636,6 +668,35 @@ export class Driver {
     return out
   }
 
+  /** Active declared floor-contact hands at normalized time u. */
+  private floorHandsAt(c: Compiled, u: number, flip: boolean): Set<'L' | 'R'> {
+    const out = new Set<'L' | 'R'>()
+    const { contacts, touch, view, mode, closed, beats } = c.anim
+    const n = c.poses.length
+    if ((!contacts && !touch) || n === 0) return out
+    const segs = mode === 'loop' && !closed ? n : Math.max(1, n - 1)
+    const w = beats && beats.length === segs ? beats : new Array(segs).fill(1)
+    const total = w.reduce((a, b) => a + b, 0) || 1
+    let acc = 0, s = 0
+    for (; s < segs - 1 && u > acc + w[s] / total; s++) acc += w[s] / total
+    const idxs = n === 1 ? [0] : [s, (s + 1) % n]
+    for (const k of idxs) {
+      const list = [...(contacts?.[k] ?? []), ...(touch?.[k] ?? [])]
+      const pose = c.poses[k]
+      const symArms = view === 'side' && Math.abs(pose.lSh - pose.rSh) < 10 && Math.abs(pose.lEl - pose.rEl) < 10
+      for (const name of list) {
+        if (name === 'lHand') {
+          out.add(flip ? 'R' : 'L')
+          if (symArms) out.add(flip ? 'L' : 'R')
+        } else if (name === 'rHand') {
+          out.add(flip ? 'L' : 'R')
+          if (symArms) out.add(flip ? 'R' : 'L')
+        }
+      }
+    }
+    return out
+  }
+
   /** Pose at time t, grounded on the floor and pinned at the move's anchor. */
   update(anim: Anim, t: number, tempo: number, flip = false, pin = true) {
     const c = this.compile(anim)
@@ -647,25 +708,36 @@ export class Driver {
     const tip = pins ? pins.rot : this.sampleRot
     if (tip) p = { ...p, rot: p.rot + sampleAt(tip, u, anim.mode === 'loop') }
     if (flip) p = mirrorPose(p, view)
-    this.pose(p, view)
+    this.pose(p, view, breathLevel(c.anim, t, tempo))
     const low = this.lowest()
     const a = this.bone(ANCHOR_BONE[flip ? swapLR(anchor) : anchor]).getWorldPosition(_v)
     this.root.position.set(-a.x, this.floorY - low, 0)
     this.root.updateMatrixWorld(true)
     const hop = c.anim.hop ?? anim.hop
+    let hopped = false
     if (hop && anim.mode === 'loop') {
-      const u = (((t % tempo) + tempo) % tempo) / tempo
-      for (const h of hop) if (u > h.from && u < h.to) this.root.position.y += h.h * Math.sin((Math.PI * (u - h.from)) / (h.to - h.from))
-      this.root.updateMatrixWorld(true)
+      for (const h of hop) {
+        if (u > h.from && u < h.to) {
+          this.root.position.y += h.h * Math.sin((Math.PI * (u - h.from)) / (h.to - h.from))
+          hopped = true
+        }
+      }
+      if (hopped) this.root.updateMatrixWorld(true)
     }
     if (pins) this.applyPins(pins, u)
-    this.grip(gripsWith(c.anim))
-    if (this.plantHands()) {
-      this.skin()
-      const low2 = this.lowest()
-      if (low2 < this.floorY - 0.2) this.root.position.y += this.floorY - low2
-    }
+    const floorHands = this.floorHandsAt(c, u, flip)
+    this.grip(gripsWith(c.anim), floorHands)
     this.skin()
+    if (this.plantHands(floorHands)) {
+      this.skin()
+      if (!hopped) {
+        const low2 = this.lowest()
+        if (Math.abs(low2 - this.floorY) > 0.2) {
+          this.root.position.y += this.floorY - low2
+          this.skin()
+        }
+      }
+    }
     return p
   }
 
@@ -1007,8 +1079,8 @@ export class Driver {
   }
 
   private gripping = false
-  /** Close the fingers around a handle (dumbbells, band), or relax them. */
-  private grip(on: boolean) {
+  /** Close the fingers around a handle (dumbbells, band), or relax them. Never curls a weight-bearing floor hand. */
+  private grip(on: boolean, floorHands?: Set<'L' | 'R'>) {
     if (!on && !this.gripping) return
     this.gripping = on
     const st = this.cur
@@ -1017,7 +1089,7 @@ export class Driver {
         const b = this.bones.get(`${S}_Finger${k}${j}`)
         if (b) b.quaternion.copy(this.rest.get(b)!.q)
       }
-      if (!on || !st) continue
+      if (!on || !st || floorHands?.has(S)) continue
       this.root.updateMatrixWorld(true)
       const { d, n } = this.handFrame(S)
       const across = n.clone().cross(d).normalize()
@@ -1062,14 +1134,13 @@ export class Driver {
 
   /**
    * A hand bearing weight on the floor lies flat: palm down, fingers along the
-   * floor. The pose data only gives the wrist an in-plane bend, and the arm's
-   * out-of-plane turns and the settle tip the palm, so near the floor rotate the
-   * hand about the wrist until the palm faces straight down.
+   * floor. When declared as a floor contact, flatten the palm regardless of
+   * initial wrist orientation (fixes front-view side plank, half moon, reverse
+   * table, floor dips, lizard). Otherwise only flatten hands already palm-down.
    */
-  private plantHands() {
+  private plantHands(floorHands?: Set<'L' | 'R'>) {
     const st = this.cur
     if (!st) return false
-    this.skin()
     let moved = false
     for (const S of ['L', 'R'] as const) {
       const hand = this.bone(`${S}_Hand`)
@@ -1078,10 +1149,16 @@ export class Driver {
       const n = st.hand[S].p.clone().applyQuaternion(delta)
       const gap = this.minY(this.parts.get(S === 'L' ? 'lHand' : 'rHand') ?? []) - this.floorY
       const wrist = hand.getWorldPosition(new THREE.Vector3()).y - this.floorY
-      // close to the floor, palm turned more down than up, wrist low
-      const w = (1 - smooth(2, 7, gap)) * smooth(0.1, -0.3, n.y) * (1 - smooth(11, 16, wrist))
+      const declared = floorHands?.has(S) ?? false
+      const w = declared
+        ? (1 - smooth(2, 10, gap)) * (1 - smooth(13, 21, wrist))
+        : (1 - smooth(2, 7, gap)) * smooth(0.1, -0.3, n.y) * (1 - smooth(11, 16, wrist))
       if (w < 0.01) continue
-      const q = new THREE.Quaternion().setFromUnitVectors(n, new THREE.Vector3(0, -1, 0))
+      // Avoid 180° flip ambiguity if palm points straight up
+      const down = new THREE.Vector3(0, -1, 0)
+      const q = n.y > 0.99
+        ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI)
+        : new THREE.Quaternion().setFromUnitVectors(n, down)
       q.slerp(new THREE.Quaternion(), 1 - w)
       const flat = q.multiply(qh)
       this.setWorldQuat(hand, flat)
@@ -1090,9 +1167,6 @@ export class Driver {
       // the floor) or the whole arm down until the palm rests on the floor.
       this.skin()
       const lift = this.minY(this.parts.get(S === 'L' ? 'lHand' : 'rHand') ?? []) - this.floorY
-      // Blend the two pivots by the elbow's height rather than switching
-      // between them, and fade the swing in with its lever: a hard switch made
-      // hands jump as the elbow crossed the threshold.
       const elbow = this.bone(`${S}_Forearm`)
       const kElbow = 1 - smooth(9, 15, elbow.getWorldPosition(new THREE.Vector3()).y - this.floorY)
       const drop = Math.min(smooth(0, 1.5, lift) * Math.min(lift, 8), 8) * w
@@ -1110,6 +1184,28 @@ export class Driver {
       this.setWorldQuat(hand, flat)
     }
     return moved
+  }
+
+  /** Capture current root + bone local transforms for smooth cross-fades between moves. */
+  snapshot() {
+    const bones = new Map<THREE.Bone, THREE.Quaternion>()
+    for (const b of this.bones.values()) bones.set(b, b.quaternion.clone())
+    return { pos: this.root.position.clone(), quat: this.root.quaternion.clone(), bones }
+  }
+
+  /** Blend the currently posed skeleton from a prior snapshot (a = 0: snapshot, a = 1: current). */
+  blendFrom(snap: ReturnType<Driver['snapshot']>, a: number) {
+    const w = 1 - a
+    if (w <= 0.001) return
+    this.root.position.lerp(snap.pos, w)
+    this.root.quaternion.slerp(snap.quat, w)
+    for (const [b, q] of snap.bones) b.quaternion.slerp(q, w)
+    this.skin()
+    const low = this.lowest()
+    if (low < this.floorY - 0.1) {
+      this.root.position.y += this.floorY - low
+      this.root.updateMatrixWorld(true)
+    }
   }
 
   /** The view (side or front) the 3D figure plays a move in. */

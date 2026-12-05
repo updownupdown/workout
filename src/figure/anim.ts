@@ -29,7 +29,7 @@ export interface Anim {
   mode: 'loop' | 'hold'
   /** Optional relative weights for each segment (loop: frames.length segments, hold: frames.length-1). */
   beats?: number[]
-  props?: 'dumbbells' | 'band'
+  props?: 'dumbbells' | 'band' | 'goblet'
   /** Where a resistance band runs: between two points, or a loop around the thighs. */
   band?: [BandPoint, BandPoint][] | 'thighs'
   /**
@@ -41,6 +41,8 @@ export interface Anim {
   touch?: (ContactName[] | null | undefined)[]
   /** 3D only: hands that hold on to a body part, per keyframe (see data/poses3d.ts). */
   reach?: (Reach[] | null | undefined)[]
+  /** 3D only: whether offline physics settle should enforce static COM balance (default true). */
+  balance?: boolean
   /** Loop whose last frame equals the first (e.g. +360°): no wrap-around segment. */
   closed?: boolean
   /**
@@ -179,15 +181,21 @@ function splinePose(a: Pose, b: Pose, c: Pose, d: Pose, t: number): Pose {
   return out
 }
 
+/** Subtle 0..1 breathing wave for holds (starts at 0 so arrival never jumps). */
+export function breathLevel(anim: Anim, t: number, tempo: number): number {
+  if (anim.breathe === false || anim.mode !== 'hold') return 0
+  const over = t - tempo
+  if (over <= 0) return 0
+  return 0.5 - Math.cos((over / 5) * Math.PI * 2) * 0.5
+}
+
 function breathe(p: Pose, t: number, anim: Anim): Pose {
   if (anim.breathe === false) return p
-  // ~5 s breathing cycle: tiny lift of the chest and arms.
-  // (starts at rest, so arriving in a hold doesn't jump)
+  // ~5 s breathing cycle: subtle chest/head lift only (Driver adds ribcage &
+  // clavicle expansion so weight-bearing hands and grounding never shift).
   const b = 0.5 - Math.cos((t / 5) * Math.PI * 2) * 0.5
-  // Arms resting on the floor stay put (lifting them makes the planted hands
-  // and elbows shuffle).
   const k = anim.contacts?.length ?? 0
   const last = [...(anim.contacts?.[k - 1] ?? []), ...(anim.touch?.[anim.touch.length - 1] ?? [])]
-  const arms = last.some((c) => /Hand|Elbow/.test(c)) ? 0 : 2
-  return { ...p, head: p.head - b * 1.5, lSh: p.lSh + b * arms, rSh: p.rSh + b * arms, torso: p.torso - b * 0.6 }
+  const arms = last.some((c) => /Hand|Elbow/.test(c)) ? 0 : 1.2
+  return { ...p, head: p.head - b * 0.9, spine: p.spine - b * 0.8, lSh: p.lSh + b * arms, rSh: p.rSh + b * arms }
 }

@@ -43,7 +43,6 @@ export function MoveSheet({ move, prefs, onPrefs, onClose, onSwap }: Props) {
         <div className="move-stage">
           <Suspense fallback={<Cover id={move.id} eager />}>
             <FigureReal
-              key={move.id}
               anim={move.anim}
               tempo={move.kind === 'breath' ? 4 : move.tempo}
               orbit={false}

@@ -16,7 +16,7 @@ export function unlockAudio() {
   }
 }
 
-export function chime(kind: 'tick' | 'go' | 'done' | 'soft' = 'tick') {
+export function chime(kind: 'tick' | 'go' | 'done' | 'soft' | 'switch' = 'tick') {
   if (!ctx || !chimesOn) return
   const now = ctx.currentTime
   const notes: Record<typeof kind, number[]> = {
@@ -24,6 +24,7 @@ export function chime(kind: 'tick' | 'go' | 'done' | 'soft' = 'tick') {
     go: [660, 990],
     done: [523, 659, 784],
     soft: [392],
+    switch: [587, 784],
   }
   notes[kind].forEach((f, i) => {
     const o = ctx!.createOscillator()

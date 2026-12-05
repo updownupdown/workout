@@ -278,7 +278,11 @@ export function lerpPose(a: Pose, b: Pose, t: number): Pose {
   return out
 }
 
-export const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2)
+/** C2-continuous smootherstep: zero velocity and acceleration at turnarounds. */
+export const ease = (t: number) => {
+  const x = Math.min(1, Math.max(0, t))
+  return x * x * x * (x * (x * 6 - 15) + 10)
+}
 
 /** Lowest point of a rig (largest y, since SVG y grows downward). */
 export function floorOf(rig: Rig): number {

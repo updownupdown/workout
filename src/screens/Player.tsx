@@ -5,6 +5,8 @@ import { CAT_ICON } from '../ui/icons'
 import { Cover } from '../figure/Cover'
 import { BreathPhase, CAT_META } from '../data/moves'
 import { chime, keepAwake, unlockAudio } from '../engine/cues'
+import { formTip } from '../engine/tips'
+import type { RealScene } from '../figure/real/scene'
 
 const FigureReal = lazy(() => import('../figure/FigureReal'))
 import { fmtClock } from './format'
@@ -12,6 +14,7 @@ import { fmtClock } from './format'
 interface Props {
   session: Session
   sound: boolean
+  quality?: 'high' | 'lite'
   onSound: (v: boolean) => void
   onExit: () => void
   onDone: () => void
@@ -51,13 +54,15 @@ export function breathAt(pattern: BreathPhase[], t: number) {
 
 const PHASE_WORD = { in: 'Breathe in', hold: 'Hold', out: 'Breathe out' }
 
-export function Player({ session, sound, onSound, onExit, onDone }: Props) {
+export function Player({ session, sound, quality = 'high', onSound, onExit, onDone }: Props) {
   const steps = session.steps
   const TRANSITION = readyOf(session.settings)
-  const blocks = useMemo(() => {
+  const { blocks, starts } = useMemo(() => {
     const out: { from: number; to: number; secs: number; start: number }[] = []
+    const stStarts: number[] = []
     let at = 0
     steps.forEach((s, k) => {
+      stStarts.push(at)
       const last = out[out.length - 1]
       if (!last || steps[k - 1].block !== s.block || steps[k - 1].round !== s.round) out.push({ from: k, to: k + 1, secs: 0, start: at })
       const b = out[out.length - 1]
@@ -65,9 +70,14 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
       b.secs += s.secs + TRANSITION
       at += s.secs + TRANSITION
     })
-    return out
+    return { blocks: out, starts: stStarts }
   }, [steps, TRANSITION])
   const clock = useRef<Clock>({ i: 0, phase: 'ready', t: 0, paused: false, fired: new Set() })
+  const sceneRef = useRef<RealScene | null>(null)
+  const ringRef = useRef<HTMLSpanElement>(null)
+  const orbRef = useRef<HTMLDivElement>(null)
+  const curBarRef = useRef<HTMLElement>(null)
+  const hudKeyRef = useRef('')
   const [, render] = useReducer((x: number) => x + 1, 0)
 
   const once = (key: string, fn: () => void) => {
@@ -85,16 +95,22 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
         onDone()
         return
       }
-      c.i = Math.max(0, i)
+      const nextIdx = Math.max(0, i)
+      const prevStep = steps[nextIdx - 1]
+      const nextStep = steps[nextIdx]
+      if (nextStep.side === 'left' && prevStep?.move.id === nextStep.move.id) chime('switch')
+      c.i = nextIdx
       c.phase = 'ready'
       c.t = 0
       c.fired = new Set()
+      hudKeyRef.current = ''
       render()
     },
-    [steps.length, onDone],
+    [steps, onDone],
   )
 
-  // Main loop
+  // Main loop: drives 3D figure, progress bar, ready ring and breath orb at 60 fps
+  // imperatively, only triggering React re-renders when discrete HUD text changes.
   useEffect(() => {
     let raf = 0
     let last = performance.now()
@@ -106,6 +122,7 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
         c.t += dt
         const st = steps[c.i]
         const m = st.move
+        let breathNow: ReturnType<typeof breathAt> | null = null
         if (c.phase === 'ready') {
           for (const n of [3, 2, 1]) if (c.t >= TRANSITION - n) once(`rt${n}`, () => chime('tick'))
           if (c.t >= TRANSITION) {
@@ -115,8 +132,8 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
           }
         } else {
           if (m.kind === 'breath' && m.pattern) {
-            const b = breathAt(m.pattern, c.t)
-            once(`b${b.cycle}-${b.index}`, () => chime('soft'))
+            breathNow = breathAt(m.pattern, c.t)
+            once(`b${breathNow.cycle}-${breathNow.index}`, () => chime('soft'))
           }
           if (m.kind !== 'reps') {
             for (const n of [3, 2, 1]) if (c.t >= st.secs - n) once(`wt${n}`, () => chime('tick'))
@@ -127,14 +144,53 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
             return
           }
         }
-        render()
+        // Compute figure time & update WebGL + smooth DOM meters directly
+        let figT = 0
+        let orbLevel = 0
+        if (m.kind === 'breath' && m.pattern) {
+          const b = breathNow ?? breathAt(m.pattern, c.t)
+          figT = b.level
+          orbLevel = c.phase === 'work' ? b.level : 0
+        } else if (m.anim.mode === 'hold') {
+          const into = Math.min(m.tempo, Math.max(1, TRANSITION - 0.8))
+          figT = c.phase === 'ready' ? (Math.min(c.t, into) / into) * m.tempo : m.tempo + c.t
+        } else {
+          figT = c.phase === 'ready' ? c.t - TRANSITION : c.t
+        }
+        sceneRef.current?.setTime(figT)
+        if (ringRef.current && c.phase === 'ready') {
+          ringRef.current.style.setProperty('--p', String(Math.max(0, 1 - c.t / TRANSITION)))
+        }
+        if (orbRef.current && m.kind === 'breath') {
+          orbRef.current.style.transform = `translate(-50%, -50%) scale(${0.55 + orbLevel * 0.45})`
+        }
+        const done = starts[c.i] + (c.phase === 'work' ? TRANSITION + c.t : c.t)
+        const curBlk = blocks.find((b) => c.i >= b.from && c.i < b.to)
+        if (curBarRef.current && curBlk) {
+          curBarRef.current.style.transform = `scaleX(${Math.min(1, Math.max(0, (done - curBlk.start) / curBlk.secs))})`
+        }
+        // Only re-render React when displayed numbers/labels actually change
+        const remSec = Math.ceil(Math.max(0, session.totalSecs - done))
+        const mainVal =
+          c.phase === 'ready'
+            ? Math.max(1, Math.ceil(TRANSITION - c.t))
+            : m.kind === 'reps' && st.reps
+              ? Math.min(st.reps, Math.floor(c.t / m.tempo) + 1)
+              : m.kind === 'breath' && breathNow
+                ? `${breathNow.cycle}-${breathNow.index}-${Math.ceil(breathNow.remaining)}`
+                : Math.ceil(Math.max(0, st.secs - c.t))
+        const hudKey = `${c.i}|${c.phase}|${remSec}|${mainVal}`
+        if (hudKey !== hudKeyRef.current) {
+          hudKeyRef.current = hudKey
+          render()
+        }
       }
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [steps, goto, TRANSITION])
+  }, [steps, goto, TRANSITION, blocks, starts, session.totalSecs])
 
   // Wake lock, pause when hidden, keyboard shortcuts
   useEffect(() => {
@@ -181,7 +237,8 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
     if (c.phase === 'work' && c.t > 3) {
       c.phase = 'ready'
       c.t = TRANSITION - 3
-      c.fired = new Set(['ann'])
+      c.fired = new Set()
+      hudKeyRef.current = ''
       render()
     } else goto(c.i - 1)
   }
@@ -191,10 +248,11 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
   const m = st.move
   const meta = CAT_META[m.cat]
   const CatIcon = CAT_ICON[m.cat]
+  const prev = steps[c.i - 1]
   const next = steps[c.i + 1]
+  const isSideSwitch = st.side === 'left' && prev?.move.id === m.id
+  const tip = formTip(m)
 
-  // Figure time. During get-ready the figure already shows the move as a
-  // preview, timed so it flows straight on when the step starts.
   let figT = 0
   let breath: ReturnType<typeof breathAt> | null = null
   if (m.kind === 'breath' && m.pattern) {
@@ -203,24 +261,20 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
       figT = breath.level
     } else figT = breathAt(m.pattern, c.t).level
   } else if (m.anim.mode === 'hold') {
-    // flow into the pose a little before "go", then hold it
     const into = Math.min(m.tempo, Math.max(1, TRANSITION - 0.8))
     figT = c.phase === 'ready' ? (Math.min(c.t, into) / into) * m.tempo : m.tempo + c.t
   } else {
-    // reps line up so the first rep starts exactly on "go"
     figT = c.phase === 'ready' ? c.t - TRANSITION : c.t
   }
 
   // Session bar: one segment per block (arrive, warm-up, main set...), sized by time.
   const blockBar = blocks.map((b) => ({ ...b, isCur: c.i >= b.from && c.i < b.to, isDone: c.i >= b.to }))
   const workLeft = st.secs - (c.phase === 'work' ? c.t : 0)
-  const elapsedBefore = steps.slice(0, c.i).reduce((s, x) => s + x.secs + TRANSITION, 0)
-  const done = elapsedBefore + (c.phase === 'work' ? TRANSITION + c.t : c.t)
+  const done = starts[c.i] + (c.phase === 'work' ? TRANSITION + c.t : c.t)
   const remaining = session.totalSecs - done
   const rep = m.kind === 'reps' && st.reps ? Math.min(st.reps, Math.floor((c.phase === 'work' ? c.t : 0) / m.tempo) + 1) : 0
   const readyLeft = Math.max(1, Math.ceil(TRANSITION - c.t))
   const count = m.kind === 'reps' ? st.reps ?? 1 : m.kind === 'breath' ? Math.round(st.secs / breathCycleSecs(m)) : 1
-  // What this step asks for, shown large during get-ready.
   const target =
     m.kind === 'reps' ? `${st.reps} reps` : m.kind === 'breath' ? `${count} breaths` : st.secs >= 60 ? `${fmtClock(st.secs)} hold` : `${st.secs} s hold`
 
@@ -244,6 +298,9 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
                 t={figT}
                 tempo={tempo}
                 flip={st.side === 'left'}
+                paused={c.paused}
+                quality={quality}
+                sceneRef={sceneRef}
                 className="stage-fig stage-3d"
                 fallback={flat}
               />
@@ -253,6 +310,7 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
         {c.phase === 'ready' && <div className="ready" />}
         {m.kind === 'breath' && (
           <div
+            ref={orbRef}
             className={`orb ${breath?.phase.kind ?? ''}`}
             style={{ transform: `translate(-50%, -50%) scale(${0.55 + (breath?.level ?? 0) * 0.45})` }}
           />
@@ -262,7 +320,14 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
             <span>
               <Play size={30} fill="currentColor" />
             </span>
-            Paused · tap to resume
+            <strong>Paused · tap to resume</strong>
+            {m.cues.length > 0 && (
+              <ul className="paused-cues">
+                {m.cues.map((cue) => (
+                  <li key={cue}>{cue}</li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
       </section>
@@ -276,7 +341,10 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
             <div className="segments" aria-hidden>
               {blockBar.map((b, k) => (
                 <span key={k} style={{ flexGrow: b.secs }} className={b.isCur ? 'cur' : b.isDone ? 'done' : ''}>
-                  <i style={{ transform: `scaleX(${b.isDone ? 1 : b.isCur ? Math.min(1, Math.max(0, (done - b.start) / b.secs)) : 0})` }} />
+                  <i
+                    ref={b.isCur ? curBarRef : undefined}
+                    style={{ transform: `scaleX(${b.isDone ? 1 : b.isCur ? Math.min(1, Math.max(0, (done - b.start) / b.secs)) : 0})` }}
+                  />
                 </span>
               ))}
             </div>
@@ -298,6 +366,7 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
                 </span>
               )}
             </div>
+            {c.phase === 'ready' && tip && <p className="ready-tip">{tip}</p>}
           </div>
         </div>
       </div>
@@ -311,12 +380,12 @@ export function Player({ session, sound, onSound, onExit, onDone }: Props) {
           )}
           <div className="p-time-row">
             {c.phase === 'ready' ? (
-              <div className="ready-panel" aria-live="polite" aria-label={`Starting in ${readyLeft}. ${target}`}>
-                <span className="ready-ring" style={{ ['--p' as string]: Math.max(0, 1 - c.t / TRANSITION) }}>
+              <div className="ready-panel" aria-live="polite" aria-label={`${isSideSwitch ? 'Switch sides.' : ''} Starting in ${readyLeft}. ${target}`}>
+                <span ref={ringRef} className="ready-ring" style={{ ['--p' as string]: Math.max(0, 1 - c.t / TRANSITION) }}>
                   <b>{readyLeft}</b>
                 </span>
                 <span className="ready-text">
-                  <small>Get ready</small>
+                  <small>{isSideSwitch ? 'Switch sides' : 'Get ready'}</small>
                   <strong>{target}</strong>
                 </span>
               </div>

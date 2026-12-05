@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { decodeSession, encodeSession, generate, Session, Settings } from './engine/generator'
 import { THEME_BY_ID } from './engine/themes'
 import { Home } from './screens/Home'
@@ -39,6 +39,7 @@ export function App() {
   const [screen, setScreen] = useState<Screen>(() => (session ? 'preview' : 'home'))
   // Where Preview's back button goes: the builder or Home.
   const [previewFrom, setPreviewFrom] = useState<'home' | 'build'>('home')
+  const fromPop = useRef(false)
 
   useEffect(() => {
     setChimes(settings.chimes)
@@ -50,8 +51,15 @@ export function App() {
 
   // Android/desktop back button steps back through screens instead of leaving the app.
   useEffect(() => {
-    if (screen !== 'home') history.pushState({ screen }, '')
-    const onPop = () => setScreen((s) => (s === 'play' ? 'preview' : s === 'preview' ? previewFrom : 'home'))
+    if (fromPop.current) {
+      fromPop.current = false
+    } else if (screen !== 'home') {
+      history.pushState({ screen }, '')
+    }
+    const onPop = () => {
+      fromPop.current = true
+      setScreen((s) => (s === 'play' ? 'preview' : s === 'preview' ? previewFrom : 'home'))
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [screen, previewFrom])
@@ -136,6 +144,7 @@ export function App() {
         <Player
           session={session}
           sound={settings.chimes}
+          quality={settings.quality ?? 'high'}
           onSound={(v) => setSettings({ ...settings, chimes: v })}
           onExit={() => setScreen('preview')}
           onDone={() => setScreen('done')}

@@ -37,14 +37,19 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}'],
-        globIgnores: ['**/realistic*', '**/realistic/**'],
+        globIgnores: ['**/realistic*', '**/realistic/**', '**/covers/*.webp'],
         navigateFallbackDenylist: [/realistic/],
-        // Realistic figure models (~0.6 MB each) are fetched on first use, then kept for offline.
+        // Realistic figure models (~0.6 MB) and full-size covers are cached on first use for offline.
         runtimeCaching: [
           {
             urlPattern: /\/realistic\/.*\.(glb|webp)$/,
             handler: 'CacheFirst',
             options: { cacheName: 'flow-figures', expiration: { maxEntries: 40 } },
+          },
+          {
+            urlPattern: /\/covers\/[^/]+\.webp$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'flow-covers', expiration: { maxEntries: 200 } },
           },
         ],
       },
